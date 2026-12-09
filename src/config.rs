@@ -1,0 +1,667 @@
+//! The user-facing config file (`vindu.yaml`).
+//!
+//! These types are the single source of truth: they are deserialized from YAML
+//! and also used to generate `schema.json` for editor autocomplete.
+//!
+//! A config can import other files. Each file is checked against these types
+//! on its own, then all files are merged as plain YAML (see [`Merger`]) and the
+//! result is deserialized once more.
+
+use std::borrow::Cow;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, bail};
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
+use serde::de::{self, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer};
+use serde_norway::{Mapping, Value};
+
+pub use crate::settings::Settings;
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Config {
+    /// Other config files to merge into this one, relative to this file. A
+    /// folder imports every `.yaml`/`.yml` file in it. Sections merge key by
+    /// key; a setting given different values in two files is an error.
+    #[serde(default)]
+    pub imports: Vec<String>,
+
+    /// Apps to install with winget, keyed by winget package id (e.g.
+    /// `Git.Git`, or a Store id like `9PFXXSHC64H3`). The value is `true`, or
+    /// options such as `{ source: msstore }`.
+    #[serde(default)]
+    pub packages: BTreeMap<String, Package>,
+
+    /// Windows settings.
+    #[serde(default)]
+    pub settings: Settings,
+
+    /// Raw registry values, for anything without an option in `settings`.
+    /// Keyed by key path (`HKCU\...` or `HKLM\...`), then by value name.
+    /// A number is written as REG_DWORD, text as REG_SZ.
+    #[serde(default)]
+    pub registry: BTreeMap<String, BTreeMap<String, RegistryData>>,
+
+    /// Windows Subsystem for Linux: installs WSL, its distros, and its
+    /// settings.
+    pub wsl: Option<crate::wsl::Wsl>,
+}
+
+/// A winget package to install.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Package {
+    /// winget source, e.g. `winget` or `msstore`.
+    pub source: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct PackageOptions {
+    /// winget source, e.g. `winget` or `msstore`.
+    source: Option<String>,
+}
+
+impl<'de> Deserialize<'de> for Package {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct PackageVisitor;
+
+        impl<'de> Visitor<'de> for PackageVisitor {
+            type Value = Package;
+
+            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                f.write_str("`true` or package options such as `{ source: msstore }`")
+            }
+
+            fn visit_bool<E: de::Error>(self, install: bool) -> Result<Package, E> {
+                if install {
+                    Ok(Package::default())
+                } else {
+                    Err(E::custom(
+                        "`false` (uninstall) is not supported yet; remove the package instead",
+                    ))
+                }
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Package, A::Error> {
+                let options =
+                    PackageOptions::deserialize(de::value::MapAccessDeserializer::new(map))?;
+                Ok(Package {
+                    source: options.source,
+                })
+            }
+        }
+
+        deserializer.deserialize_any(PackageVisitor)
+    }
+}
+
+impl JsonSchema for Package {
+    fn schema_name() -> Cow<'static, str> {
+        "Package".into()
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        let options = generator.subschema_for::<PackageOptions>();
+        json_schema!({
+            "description": "`true` to install, or package options.",
+            "oneOf": [{ "const": true }, options]
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum RegistryData {
+    Dword(u32),
+    String(String),
+}
+
+impl fmt::Display for RegistryData {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            RegistryData::Dword(n) => write!(f, "{n}"),
+            RegistryData::String(s) => write!(f, "\"{s}\""),
+        }
+    }
+}
+
+impl Config {
+    /// Loads `path` and everything it imports, merged into one config.
+    pub fn load(path: &Path) -> Result<Config> {
+        let mut loader = Loader::default();
+        loader.load(path)?;
+        let conflicts = &loader.merger.conflicts;
+        if !conflicts.is_empty() {
+            bail!("conflicting settings:\n  {}", conflicts.join("\n  "));
+        }
+        serde_norway::from_value(Value::Mapping(loader.merged)).context("invalid merged config")
+    }
+
+    #[cfg(test)]
+    pub fn parse(text: &str) -> Result<Config> {
+        Ok(serde_norway::from_value(parse_value(text)?)?)
+    }
+}
+
+/// Parses YAML text, treating an empty file (or only comments) as `{}`.
+fn parse_value(text: &str) -> Result<Value> {
+    let value: Value = serde_norway::from_str(text)?;
+    Ok(match value {
+        Value::Null => Value::Mapping(Mapping::new()),
+        other => other,
+    })
+}
+
+/// Follows `imports` depth first and merges each file into `merged`, imports
+/// before the file that imports them.
+#[derive(Default)]
+struct Loader {
+    merged: Mapping,
+    merger: Merger,
+    /// Canonical paths already merged; a file imported twice is loaded once.
+    loaded: HashSet<PathBuf>,
+    /// Files currently being loaded (canonical, as written), to catch cycles.
+    stack: Vec<(PathBuf, PathBuf)>,
+}
+
+impl Loader {
+    fn load(&mut self, path: &Path) -> Result<()> {
+        let key = std::fs::canonicalize(path)
+            .with_context(|| format!("could not read config file {}", path.display()))?;
+        if let Some(start) = self.stack.iter().position(|(k, _)| *k == key) {
+            let chain: Vec<String> = self.stack[start..]
+                .iter()
+                .map(|(_, p)| p.display().to_string())
+                .chain([path.display().to_string()])
+                .collect();
+            bail!("import cycle: {}", chain.join(" -> "));
+        }
+        if !self.loaded.insert(key.clone()) {
+            return Ok(());
+        }
+
+        if path.is_dir() {
+            for file in yaml_files(path)? {
+                self.load(&file)?;
+            }
+            return Ok(());
+        }
+
+        let text = std::fs::read_to_string(path)
+            .with_context(|| format!("could not read config file {}", path.display()))?;
+        let invalid = || format!("invalid config in {}", path.display());
+        let value = parse_value(&text).with_context(invalid)?;
+        // Check the file on its own first, so errors name the file. Parse the
+        // text rather than `value` so errors keep the key and line number.
+        let config: Config = if value == Value::Mapping(Mapping::new()) {
+            Config::default()
+        } else {
+            serde_norway::from_str(&text).with_context(invalid)?
+        };
+        let Value::Mapping(mut map) = value else {
+            bail!("{}: expected a mapping at the top level", invalid());
+        };
+        map.remove("imports");
+
+        let base = path.parent().unwrap_or(Path::new(""));
+        resolve_script_paths(&mut map, base);
+        self.stack.push((key, path.to_path_buf()));
+        for import in &config.imports {
+            // Windows paths: keep separators consistent in messages.
+            self.load(&base.join(import.replace('/', "\\")))
+                .with_context(|| format!("in imports of {}", path.display()))?;
+        }
+        self.stack.pop();
+
+        self.merger
+            .merge_map(&mut self.merged, map, &mut Vec::new(), path);
+        Ok(())
+    }
+}
+
+/// Merges config files as plain YAML: mappings merge key by key (ignoring
+/// case), lists are joined, and equal values are fine. Two different values
+/// for the same key are a conflict naming both files.
+#[derive(Default)]
+struct Merger {
+    /// Which file first set each key, by lowercased path.
+    origins: HashMap<Vec<String>, PathBuf>,
+    conflicts: Vec<String>,
+}
+
+impl Merger {
+    fn merge_map(&mut self, dst: &mut Mapping, src: Mapping, at: &mut Vec<String>, file: &Path) {
+        for (key, value) in src {
+            let key = normalize_key(at, key);
+            let name = key_text(&key);
+            let existing = dst
+                .keys()
+                .find(|k| key_text(k).eq_ignore_ascii_case(&name))
+                .cloned();
+            at.push(name);
+            match existing {
+                Some(existing) => {
+                    let slot = dst.get_mut(&existing).expect("key was just found");
+                    self.merge_value(slot, value, at, file);
+                }
+                None => {
+                    self.origins.insert(lowercase(at), file.to_path_buf());
+                    let value = match value {
+                        // Merge into an empty map so duplicate keys inside
+                        // this one file are caught too.
+                        Value::Mapping(inner) => {
+                            let mut fresh = Mapping::new();
+                            self.merge_map(&mut fresh, inner, at, file);
+                            Value::Mapping(fresh)
+                        }
+                        other => other,
+                    };
+                    dst.insert(key, value);
+                }
+            }
+            at.pop();
+        }
+    }
+
+    fn merge_value(&mut self, dst: &mut Value, src: Value, at: &mut Vec<String>, file: &Path) {
+        match (dst, src) {
+            (Value::Mapping(d), Value::Mapping(s)) => self.merge_map(d, s, at, file),
+            (Value::Sequence(d), Value::Sequence(s)) => {
+                for item in s {
+                    if !d.contains(&item) {
+                        d.push(item);
+                    }
+                }
+            }
+            (d, s) if *d == s => {}
+            (d, s) => {
+                let first = self.origin(at);
+                self.conflicts.push(format!(
+                    "{}: {} in {first}, but {} in {}",
+                    show_path(at),
+                    show_value(d),
+                    show_value(&s),
+                    file.display()
+                ));
+            }
+        }
+    }
+
+    /// The file that first set `at`, or the nearest parent that was set.
+    fn origin(&self, at: &[String]) -> String {
+        let at = lowercase(at);
+        (0..=at.len())
+            .rev()
+            .find_map(|n| self.origins.get(&at[..n]))
+            .map_or_else(
+                || "an earlier file".to_string(),
+                |p| p.display().to_string(),
+            )
+    }
+}
+
+/// Script paths under `wsl.distros.<distro>.scripts` are relative to the file
+/// that lists them; make them relative to `base` (that file's folder) before
+/// the files are merged and that is lost.
+fn resolve_script_paths(map: &mut Mapping, base: &Path) {
+    let Some(Value::Mapping(wsl)) = map.get_mut("wsl") else {
+        return;
+    };
+    let Some(Value::Mapping(distros)) = wsl.get_mut("distros") else {
+        return;
+    };
+    for (_, distro) in distros.iter_mut() {
+        let Value::Mapping(distro) = distro else {
+            continue;
+        };
+        let Some(Value::Mapping(scripts)) = distro.get_mut("scripts") else {
+            continue;
+        };
+        for (_, script) in scripts.iter_mut() {
+            let path = match script {
+                Value::String(path) => path,
+                Value::Mapping(options) => match options.get_mut("path") {
+                    Some(Value::String(path)) => path,
+                    _ => continue,
+                },
+                _ => continue,
+            };
+            *path = base.join(path.replace('/', "\\")).display().to_string();
+        }
+    }
+}
+
+/// Registry paths are compared in one spelling, so `HKEY_CURRENT_USER\X` and
+/// `HKCU\X` merge. Invalid paths are left alone and reported later.
+fn normalize_key(at: &[String], key: Value) -> Value {
+    if let ([section], Value::String(path)) = (at, &key)
+        && section == "registry"
+        && let Ok((hive, rest)) = crate::registry::parse_path(path)
+    {
+        return Value::String(format!("{}\\{rest}", hive.short()));
+    }
+    key
+}
+
+fn key_text(key: &Value) -> String {
+    match key {
+        Value::String(s) => s.clone(),
+        other => show_value(other),
+    }
+}
+
+fn lowercase(at: &[String]) -> Vec<String> {
+    at.iter().map(|s| s.to_lowercase()).collect()
+}
+
+fn show_value(value: &Value) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| format!("{value:?}"))
+}
+
+/// `settings.mouse.acceleration`, `packages["Git.Git"]`, `registry["HKCU\X"].Y`.
+fn show_path(at: &[String]) -> String {
+    let mut out = String::new();
+    for segment in at {
+        let plain = !segment.is_empty()
+            && segment
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_');
+        if !plain {
+            out.push_str(&format!("[\"{segment}\"]"));
+        } else {
+            if !out.is_empty() {
+                out.push('.');
+            }
+            out.push_str(segment);
+        }
+    }
+    out
+}
+
+/// The `.yaml`/`.yml` files directly in `dir`, sorted by name.
+fn yaml_files(dir: &Path) -> Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(dir)
+        .with_context(|| format!("could not read config folder {}", dir.display()))?
+    {
+        let path = entry?.path();
+        let is_yaml = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("yaml") || e.eq_ignore_ascii_case("yml"));
+        if is_yaml && path.is_file() {
+            files.push(path);
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
+pub fn json_schema() -> String {
+    let schema = schemars::schema_for!(Config);
+    serde_json::to_string_pretty(&schema).expect("schema serializes")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::explorer::LaunchTo;
+
+    #[test]
+    fn parses_full_example() {
+        let cfg = Config::parse(
+            r#"
+packages:
+  Git.Git: true
+  9PFXXSHC64H3: { source: msstore }
+settings:
+  mouse:
+    acceleration: false
+  explorer:
+    showFileExtensions: true
+    launchTo: thisPc
+registry:
+  'HKCU\Software\Test':
+    Num: 1
+    Text: "no"
+"#,
+        )
+        .unwrap();
+
+        assert_eq!(cfg.packages["Git.Git"].source, None);
+        assert_eq!(
+            cfg.packages["9PFXXSHC64H3"].source.as_deref(),
+            Some("msstore")
+        );
+        assert_eq!(cfg.settings.mouse.unwrap().acceleration, Some(false));
+        let key = &cfg.registry[r"HKCU\Software\Test"];
+        assert_eq!(key["Num"], RegistryData::Dword(1));
+        assert_eq!(key["Text"], RegistryData::String("no".into()));
+    }
+
+    #[test]
+    fn rejects_unknown_options() {
+        assert!(Config::parse("settings:\n  mouse:\n    acceleraton: false\n").is_err());
+        assert!(Config::parse("mouse:\n  acceleration: false\n").is_err());
+        assert!(Config::parse("packages:\n  Git.Git: { sauce: winget }\n").is_err());
+    }
+
+    #[test]
+    fn package_false_is_rejected() {
+        let err = format!(
+            "{:#}",
+            Config::parse("packages:\n  Git.Git: false\n").unwrap_err()
+        );
+        assert!(err.contains("not supported yet"), "{err}");
+    }
+
+    #[test]
+    fn empty_config_is_valid() {
+        assert!(Config::parse("{}").unwrap().packages.is_empty());
+        assert!(Config::parse("# only a comment\n").is_ok());
+    }
+
+    /// A fresh temp folder with the given files written into it.
+    fn temp_dir(name: &str, files: &[(&str, &str)]) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("vindu-test-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for (path, text) in files {
+            let path = dir.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        dir
+    }
+
+    fn load_err(path: &Path) -> String {
+        format!("{:#}", Config::load(path).unwrap_err())
+    }
+
+    #[test]
+    fn imports_merge_files_and_folders() {
+        let dir = temp_dir(
+            "merge",
+            &[
+                (
+                    "vindu.yaml",
+                    "imports: [apps/dev.yaml, desktop, shared.yaml]\n\
+                     packages: { Git.Git: true }\n\
+                     settings: { explorer: { showHidden: true } }\n",
+                ),
+                (
+                    "apps/dev.yaml",
+                    "imports: [../shared.yaml]\n\
+                     packages: { git.git: true, Microsoft.VisualStudioCode: true }\n",
+                ),
+                (
+                    "desktop/a.yaml",
+                    "settings: { explorer: { launchTo: thisPc } }\n",
+                ),
+                (
+                    "desktop/b.yml",
+                    "settings: { mouse: { acceleration: false } }\n",
+                ),
+                ("desktop/notes.txt", "not yaml"),
+                ("desktop/empty.yaml", "# nothing yet\n"),
+                (
+                    "shared.yaml",
+                    "registry: { 'HKEY_CURRENT_USER\\Software\\Test': { X: 1 } }\n",
+                ),
+            ],
+        );
+        let cfg = Config::load(&dir.join("vindu.yaml")).unwrap();
+
+        let ids: Vec<&str> = cfg.packages.keys().map(String::as_str).collect();
+        assert_eq!(ids, ["Microsoft.VisualStudioCode", "git.git"]);
+        assert_eq!(cfg.registry[r"HKCU\Software\Test"].len(), 1);
+        assert_eq!(cfg.settings.mouse.unwrap().acceleration, Some(false));
+        let explorer = cfg.settings.explorer.unwrap();
+        assert_eq!(explorer.show_hidden, Some(true));
+        assert_eq!(explorer.launch_to, Some(LaunchTo::ThisPc));
+    }
+
+    #[test]
+    fn script_paths_are_relative_to_their_file() {
+        let dir = temp_dir(
+            "scripts",
+            &[
+                (
+                    "vindu.yaml",
+                    "imports: [wsl/dev.yaml]\n\
+                     wsl: { distros: { Debian: { scripts: { a: setup.sh } } } }\n",
+                ),
+                (
+                    "wsl/dev.yaml",
+                    "wsl: { distros: { Debian: { scripts: { b: { path: rust.sh, user: root } } } } }\n",
+                ),
+            ],
+        );
+        let cfg = Config::load(&dir.join("vindu.yaml")).unwrap();
+        let scripts = &cfg.wsl.unwrap().distros["Debian"].0.scripts;
+        assert_eq!(
+            scripts["a"].path(),
+            dir.join("setup.sh").display().to_string()
+        );
+        assert_eq!(
+            scripts["b"].path(),
+            dir.join("wsl").join("rust.sh").display().to_string()
+        );
+    }
+
+    #[test]
+    fn registry_hive_spellings_merge() {
+        let dir = temp_dir(
+            "hives",
+            &[
+                (
+                    "a.yaml",
+                    "imports: [b.yaml]\nregistry: { 'HKCU\\Software\\T': { X: 1 } }\n",
+                ),
+                (
+                    "b.yaml",
+                    "registry: { 'HKEY_CURRENT_USER\\Software\\T\\': { X: 2 } }\n",
+                ),
+            ],
+        );
+        let err = load_err(&dir.join("a.yaml"));
+        assert!(
+            err.contains(r#"registry["HKCU\Software\T"].X: 2 in"#),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn conflicting_values_name_both_files() {
+        let dir = temp_dir(
+            "conflict",
+            &[
+                (
+                    "vindu.yaml",
+                    "imports: [other.yaml]\n\
+                     settings: { mouse: { acceleration: true } }\n\
+                     packages: { Git.Git: true }\n",
+                ),
+                (
+                    "other.yaml",
+                    "settings: { mouse: { acceleration: false } }\n\
+                     packages: { Git.Git: { source: winget } }\n",
+                ),
+            ],
+        );
+        let err = load_err(&dir.join("vindu.yaml"));
+        assert!(
+            err.contains("settings.mouse.acceleration: false in"),
+            "{err}"
+        );
+        assert!(
+            err.contains(r#"packages["Git.Git"]: {"source":"winget"} in"#),
+            "{err}"
+        );
+        assert!(
+            err.contains("other.yaml") && err.contains("vindu.yaml"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn same_value_in_two_files_is_fine() {
+        let dir = temp_dir(
+            "same",
+            &[
+                (
+                    "vindu.yaml",
+                    "imports: [other.yaml]\nsettings: { mouse: { acceleration: false } }\n",
+                ),
+                (
+                    "other.yaml",
+                    "settings: { mouse: { acceleration: false } }\n",
+                ),
+            ],
+        );
+        assert!(Config::load(&dir.join("vindu.yaml")).is_ok());
+    }
+
+    #[test]
+    fn import_cycles_are_errors() {
+        let dir = temp_dir(
+            "cycle",
+            &[
+                ("a.yaml", "imports: [b.yaml]\n"),
+                ("b.yaml", "imports: [a.yaml]\n"),
+            ],
+        );
+        assert!(load_err(&dir.join("a.yaml")).contains("import cycle"));
+    }
+
+    #[test]
+    fn errors_name_the_imported_file() {
+        let dir = temp_dir(
+            "typo",
+            &[
+                ("vindu.yaml", "imports: [other.yaml]\n"),
+                (
+                    "other.yaml",
+                    "settings: { mouse: { acceleraton: false } }\n",
+                ),
+            ],
+        );
+        let err = load_err(&dir.join("vindu.yaml"));
+        assert!(
+            err.contains("invalid config in") && err.contains("other.yaml"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn paths_display_readably() {
+        let at = |s: &[&str]| show_path(&s.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(
+            at(&["settings", "mouse", "acceleration"]),
+            "settings.mouse.acceleration"
+        );
+        assert_eq!(at(&["packages", "Git.Git"]), r#"packages["Git.Git"]"#);
+    }
+}

@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install mingw-w64 and NSIS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mingw-w64 nsis
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+
+      - name: Build exe and installer
+        run: bash scripts/build-installer.sh
+
+      - name: Collect files
+        run: |
+          pkgid=$(cargo pkgid)
+          version=${pkgid##*[#@]}
+          cp target/x86_64-pc-windows-gnu/release/vindu.exe "dist/vindu-$version-portable.exe"
+          ls -l dist
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.exe \
+            --verify-tag \
+            --title "Vindu $GITHUB_REF_NAME" \
+            --generate-notes

@@ -1,0 +1,2268 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Config",
+  "type": "object",
+  "properties": {
+    "imports": {
+      "description": "Other config files to merge into this one, relative to this file. A\nfolder imports every `.yaml`/`.yml` file in it. Sections merge key by\nkey; a setting given different values in two files is an error.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "packages": {
+      "description": "Apps to install with winget, keyed by winget package id (e.g.\n`Git.Git`, or a Store id like `9PFXXSHC64H3`). The value is `true`, or\noptions such as `{ source: msstore }`.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Package"
+      }
+    },
+    "registry": {
+      "description": "Raw registry values, for anything without an option in `settings`.\nKeyed by key path (`HKCU\\...` or `HKLM\\...`), then by value name.\nA number is written as REG_DWORD, text as REG_SZ.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/$defs/RegistryData"
+        }
+      }
+    },
+    "settings": {
+      "description": "Windows settings.",
+      "$ref": "#/$defs/Settings"
+    },
+    "wsl": {
+      "description": "Windows Subsystem for Linux: installs WSL, its distros, and its\nsettings.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Wsl"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "Accessibility": {
+      "type": "object",
+      "properties": {
+        "alwaysShowScrollbars": {
+          "description": "Visual effects > \"Always show scrollbars\". `false` hides scrollbars\nuntil you move the pointer over them. Takes effect after you sign out.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "animationEffects": {
+          "description": "Visual effects > \"Animation effects\": animate windows and controls.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "dismissNotificationsAfter": {
+          "description": "Visual effects > \"Dismiss notifications after this amount of time\",\nin seconds, 5 to 300. Settings offers 5, 7, 15, 30, 60 and 300.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "filterKeysShortcut": {
+          "description": "Keyboard > Filter keys > \"Keyboard shortcut for Filter keys\": holding\nthe right Shift key for eight seconds offers to turn on Filter keys.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "mouseKeys": {
+          "description": "Mouse > \"Mouse keys\": move the pointer with the numeric keypad.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "mouseKeysShortcut": {
+          "description": "Mouse > Mouse keys > \"Keyboard shortcut for Mouse keys\"\n(left Alt + left Shift + Num Lock).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "stickyKeysShortcut": {
+          "description": "Keyboard > Sticky keys > \"Keyboard shortcut for Sticky keys\": pressing\nShift five times offers to turn on Sticky keys.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "textCursorThickness": {
+          "description": "Text cursor > \"Text cursor thickness\", 1 to 20 pixels.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "textSize": {
+          "description": "Text size, in percent: 100 to 225. Takes effect after you sign out.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "toggleKeysShortcut": {
+          "description": "Keyboard > Toggle keys > \"Keyboard shortcut for Toggle keys\": holding\nNum Lock for five seconds turns on Toggle keys.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "underlineAccessKeys": {
+          "description": "Keyboard > \"Underline access keys\" in menus and dialogs, even when\nAlt is not pressed.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Alignment": {
+      "type": "string",
+      "enum": [
+        "left",
+        "center"
+      ]
+    },
+    "AppTabs": {
+      "description": "How many app tabs Alt+Tab and snap show next to open windows.",
+      "oneOf": [
+        {
+          "description": "Open windows only.",
+          "type": "string",
+          "const": "none"
+        },
+        {
+          "description": "The 3 most recent tabs (the Windows default).",
+          "type": "string",
+          "const": "mostRecent3"
+        },
+        {
+          "description": "The 5 most recent tabs.",
+          "type": "string",
+          "const": "mostRecent5"
+        },
+        {
+          "description": "The 20 most recent tabs.",
+          "type": "string",
+          "const": "mostRecent20"
+        }
+      ]
+    },
+    "AutoMemoryReclaim": {
+      "oneOf": [
+        {
+          "description": "Keep cached memory.",
+          "type": "string",
+          "const": "disabled"
+        },
+        {
+          "description": "Release cached memory slowly after the VM has been idle.",
+          "type": "string",
+          "const": "gradual"
+        },
+        {
+          "description": "Drop cached memory at once after the VM has been idle.",
+          "type": "string",
+          "const": "dropCache"
+        }
+      ]
+    },
+    "Combine": {
+      "type": "string",
+      "enum": [
+        "always",
+        "whenFull",
+        "never"
+      ]
+    },
+    "ConfValue": {
+      "description": "A `wsl.conf` value.",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "integer",
+          "format": "int64"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "CursorBlinkRate": {
+      "description": "A number of milliseconds, or no blinking.",
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        {
+          "$ref": "#/$defs/NoBlink"
+        }
+      ]
+    },
+    "Desktop": {
+      "type": "object",
+      "properties": {
+        "showComputer": {
+          "description": "Show the \"This PC\" (Computer) icon on the desktop.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showControlPanel": {
+          "description": "Show the Control Panel icon on the desktop.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showIcons": {
+          "description": "Show desktop icons at all (right-click the desktop > View > \"Show\ndesktop icons\").",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showNetwork": {
+          "description": "Show the Network icon on the desktop.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showRecycleBin": {
+          "description": "Show the Recycle Bin icon on the desktop.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showUserFiles": {
+          "description": "Show the user's files (your user folder) icon on the desktop.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showWindowsVersion": {
+          "description": "Show the Windows edition and build number in the bottom-right corner of\nthe desktop.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "DesktopFilter": {
+      "description": "Which virtual desktops' windows to show.",
+      "oneOf": [
+        {
+          "description": "Only the desktop I'm using (the Windows default).",
+          "type": "string",
+          "const": "onlyThisDesktop"
+        },
+        {
+          "description": "All desktops.",
+          "type": "string",
+          "const": "allDesktops"
+        }
+      ]
+    },
+    "Distro": {
+      "description": "`true` to install, or distro options.",
+      "oneOf": [
+        {
+          "const": true
+        },
+        {
+          "$ref": "#/$defs/DistroOptions"
+        }
+      ]
+    },
+    "DistroOptions": {
+      "type": "object",
+      "properties": {
+        "apt": {
+          "description": "apt packages to install, keyed by package name. The value is `true`.\nNeeds a Debian-based distro (Debian, Ubuntu, Kali, ...).",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Install"
+          }
+        },
+        "enableAutomount": {
+          "description": "`/etc/wsl.conf` `[automount] enabled`: mount Windows drives under\n`/mnt`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableInterop": {
+          "description": "`/etc/wsl.conf` `[interop] enabled`: run Windows programs from Linux.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableSystemd": {
+          "description": "`/etc/wsl.conf` `[boot] systemd`: run systemd, so services work.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableWindowsPath": {
+          "description": "`/etc/wsl.conf` `[interop] appendWindowsPath`: add the Windows PATH\nto the Linux `$PATH`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hostname": {
+          "description": "`/etc/wsl.conf` `[network] hostname`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scripts": {
+          "description": "Shell scripts to run inside the distro, in name order, after the\npackages. A script runs again whenever its file changes, so write it\nto be safe to run more than once. The value is the path (relative to\nthe config file that lists it), or `{ path, user }`.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Script"
+          }
+        },
+        "user": {
+          "description": "The user `wsl` logs in as. Created if missing (added to the `sudo` or\n`wheel` group, with no password: set one with\n`wsl -d <distro> -u root passwd <user>` to use sudo).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "wslConf": {
+          "description": "Other `/etc/wsl.conf` values, keyed by section, then key (e.g.\n`automount: { options: \"metadata\" }`).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/$defs/ConfValue"
+            }
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "DriveLetters": {
+      "oneOf": [
+        {
+          "description": "After the drive name, e.g. \"Local Disk (C:)\" (the Windows default).",
+          "type": "string",
+          "const": "afterName"
+        },
+        {
+          "description": "Before the drive name, e.g. \"(C:) Local Disk\".",
+          "type": "string",
+          "const": "beforeName"
+        },
+        {
+          "description": "Before the name for network drives only.",
+          "type": "string",
+          "const": "networkBeforeName"
+        },
+        {
+          "description": "Don't show drive letters.",
+          "type": "string",
+          "const": "hidden"
+        }
+      ]
+    },
+    "Explorer": {
+      "type": "object",
+      "properties": {
+        "compactView": {
+          "description": "\"Decrease space between items (compact view)\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "driveLetters": {
+          "description": "Where drive letters appear next to drive names.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DriveLetters"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "enableSharingWizard": {
+          "description": "\"Use Sharing Wizard\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "expandToOpenFolder": {
+          "description": "Navigation pane: \"Expand to open folder\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "launchTo": {
+          "description": "What a new Explorer window opens to.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LaunchTo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "restorePreviousFolders": {
+          "description": "\"Restore previous folder windows at logon\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "separateProcess": {
+          "description": "\"Launch folder windows in a separate process\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showAllFolders": {
+          "description": "Navigation pane: \"Show all folders\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showAvailabilityStatus": {
+          "description": "Navigation pane: \"Always show availability status\" for cloud files.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showCheckBoxes": {
+          "description": "\"Use check boxes to select items\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showEmptyDrives": {
+          "description": "Show drives with no media, such as an empty card reader (the inverse\nof \"Hide empty drives\").",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showEncryptedOrCompressedInColor": {
+          "description": "\"Show encrypted or compressed NTFS files in color\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showFileExtensions": {
+          "description": "Show file extensions such as `.txt`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showFileIconOnThumbnails": {
+          "description": "\"Display file icon on thumbnails\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showFolderMergeConflicts": {
+          "description": "Show folder merge conflicts when copying (the inverse of \"Hide folder\nmerge conflicts\").",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showFolderSizeInTips": {
+          "description": "\"Display file size information in folder tips\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showFrequentFolders": {
+          "description": "Show frequently used folders in Home (Quick access).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showFullPathInTitleBar": {
+          "description": "\"Display the full path in the title bar\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showGallery": {
+          "description": "Navigation pane: show Gallery.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showHidden": {
+          "description": "Show hidden files and folders.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showHome": {
+          "description": "Navigation pane: show Home.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showLibraries": {
+          "description": "Navigation pane: \"Show libraries\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showNetwork": {
+          "description": "Navigation pane: show Network.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showOfficeFiles": {
+          "description": "Show files from Office.com in Home (Quick access).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showPopUpDescriptions": {
+          "description": "\"Show pop-up description for folder and desktop items\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showPreviewHandlers": {
+          "description": "\"Show preview handlers in preview pane\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showProtectedSystemFiles": {
+          "description": "Show protected operating system files (the inverse of \"Hide protected\noperating system files\").",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showRecentFiles": {
+          "description": "Show recently used files in Home (Quick access).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showStatusBar": {
+          "description": "\"Show status bar\" at the bottom of Explorer windows.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showSyncProviderNotifications": {
+          "description": "\"Show sync provider notifications\" (e.g. OneDrive ads in Explorer).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showThumbnails": {
+          "description": "Show thumbnails (the inverse of \"Always show icons, never\nthumbnails\").",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "whenTyping": {
+          "description": "\"When typing into list view\": select the matching item, or type into\nthe search box.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WhenTyping"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Gaming": {
+      "type": "object",
+      "properties": {
+        "captureAudio": {
+          "description": "Captures: \"Capture audio when recording a game\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "captureMicrophone": {
+          "description": "Captures: turn the microphone on by default when recording.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "captureMouseCursor": {
+          "description": "Captures: \"Capture mouse cursor when recording a game\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableGameMode": {
+          "description": "\"Game Mode\": prioritize the game that is running.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableGameRecording": {
+          "description": "Game recording with Game Bar (clips, screenshots, broadcasts). This is\nthe Windows 10 switch \"Record game clips, screenshots, and broadcast\nusing Game Bar\"; Windows 11 has no switch for it but still honors it.\n`false` turns off capturing; Win+G still opens Game Bar.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "openGameBarWithController": {
+          "description": "Game Bar: \"Allow your controller to open Game Bar\" (the Xbox button).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "recordWhatHappened": {
+          "description": "Captures: \"Record what happened\" (keep recording in the background so\nthe last moments can be saved).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Hotkey": {
+      "description": "A hot key for switching input languages or keyboard layouts.",
+      "oneOf": [
+        {
+          "description": "Left Alt + Shift.",
+          "type": "string",
+          "const": "leftAltShift"
+        },
+        {
+          "description": "Ctrl + Shift.",
+          "type": "string",
+          "const": "ctrlShift"
+        },
+        {
+          "description": "The grave accent key (`` ` ``), on layouts that have it.",
+          "type": "string",
+          "const": "graveAccent"
+        },
+        {
+          "description": "Not assigned.",
+          "type": "string",
+          "const": "none"
+        }
+      ]
+    },
+    "Install": {
+      "description": "`true` to install.",
+      "const": true
+    },
+    "Keyboard": {
+      "type": "object",
+      "properties": {
+        "autocorrectMisspelledWords": {
+          "description": "Typing > \"Autocorrect misspelled words\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "cursorBlinkRate": {
+          "description": "\"Cursor blink rate\": milliseconds between blinks, 200 (fast) to 1200\n(slow), or `none` for a cursor that doesn't blink. Windows default: 530.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CursorBlinkRate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "highlightMisspelledWords": {
+          "description": "Typing > \"Highlight misspelled words\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "inputLanguageHotkey": {
+          "description": "Input language hot keys > \"Between input languages\".",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hotkey"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "keyboardLayoutHotkey": {
+          "description": "Input language hot keys > \"Switch Keyboard Layout\" (between layouts of\nthe same language). Must differ from `inputLanguageHotkey`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hotkey"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "printScreenOpensSnippingTool": {
+          "description": "Keyboard > \"Use the Print screen key to open screen capture\" (Snipping\nTool). Takes effect after you sign out.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "repeatDelay": {
+          "description": "Character repeat \"Repeat delay\", 0 (shortest, about 250 ms) to 3\n(longest, about 1 second). Windows default: 1.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "repeatRate": {
+          "description": "Character repeat \"Repeat rate\", 0 (slowest, about 2.5 per second) to\n31 (fastest, about 30 per second). Windows default: 31.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "showTextSuggestionsOnPhysicalKeyboard": {
+          "description": "Typing > \"Show text suggestions when typing on the physical keyboard\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showTextSuggestionsOnSoftwareKeyboard": {
+          "description": "Typing > \"Show text suggestions when typing on the software keyboard\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "LaunchTo": {
+      "type": "string",
+      "enum": [
+        "home",
+        "thisPc"
+      ]
+    },
+    "Layout": {
+      "type": "string",
+      "enum": [
+        "default",
+        "morePins",
+        "moreRecommendations"
+      ]
+    },
+    "LinesToScroll": {
+      "description": "A number of lines, or one screen at a time.",
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        {
+          "$ref": "#/$defs/OneScreen"
+        }
+      ]
+    },
+    "MeasurementSystem": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "metric"
+          ]
+        },
+        {
+          "description": "US customary units.",
+          "type": "string",
+          "const": "us"
+        }
+      ]
+    },
+    "Mode": {
+      "type": "string",
+      "enum": [
+        "light",
+        "dark"
+      ]
+    },
+    "Mouse": {
+      "type": "object",
+      "properties": {
+        "acceleration": {
+          "description": "\"Enhance pointer precision\". `false` gives raw, linear mouse movement.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "charactersToScroll": {
+          "description": "Characters to scroll at a time when tilting the wheel sideways,\n1 to 100. Windows default: 3.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "doubleClickSpeed": {
+          "description": "\"Double-click speed\": the most milliseconds allowed between the two\nclicks, 200 (fast) to 900 (slow). Windows default: 500.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "linesToScroll": {
+          "description": "\"Lines to scroll at a time\" with the mouse wheel: 1 to 100, or\n`oneScreen` to scroll one screen at a time. Windows default: 3.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LinesToScroll"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pointerSpeed": {
+          "description": "\"Mouse pointer speed\", 1 (slowest) to 20 (fastest). Windows default: 10.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "pointerTrails": {
+          "description": "\"Display pointer trails\": `0` for none, or the trail length, 2 (short)\nto 7 (long).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "primaryButton": {
+          "description": "\"Primary mouse button\".",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrimaryButton"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scrollInactiveWindows": {
+          "description": "\"Scroll inactive windows when hovering over them\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showPointerLocationOnCtrl": {
+          "description": "\"Show location of pointer when I press the CTRL key\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Multitasking": {
+      "type": "object",
+      "properties": {
+        "altTabShowsWindowsFrom": {
+          "description": "Desktops: \"Show all open windows when I press Alt+Tab\" on the desktop\nin use or on all desktops.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DesktopFilter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "enableTitleBarWindowShake": {
+          "description": "\"Title bar window shake\": shaking a window by its title bar minimizes\nall other windows.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "resizeAdjacentSnappedWindows": {
+          "description": "\"When I resize a snapped window, simultaneously resize any adjacent\nsnapped window\". Not shown in the Settings app on recent Windows 11\nbuilds, but still honored.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showSnapLayoutsOnDragToTop": {
+          "description": "\"Show snap layouts when I drag a window to the top of my screen\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showSnapLayoutsOnMaximizeButton": {
+          "description": "\"Show snap layouts when I hover over a window's maximize button\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showSnappedWindowGroups": {
+          "description": "\"Show my snapped windows when I hover over taskbar apps, in Task View,\nand when I press Alt+Tab\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showTabsFromApps": {
+          "description": "\"Show tabs from apps when snapping or pressing Alt+Tab\" (browser tabs\nin Microsoft Edge).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AppTabs"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "showWhatToSnapNext": {
+          "description": "\"When I snap a window, suggest what I can snap next to it\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "snapWindows": {
+          "description": "\"Snap windows\": drag windows to the screen edges or corners to arrange\nthem. The other snap options only matter while this is on.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "taskbarShowsWindowsFrom": {
+          "description": "Desktops: \"On the taskbar, show all the open windows\" on the desktop\nin use or on all desktops.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DesktopFilter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "NearbySharing": {
+      "type": "string",
+      "enum": [
+        "off",
+        "myDevicesOnly",
+        "everyoneNearby"
+      ]
+    },
+    "NetworkingMode": {
+      "oneOf": [
+        {
+          "description": "Linux gets its own address behind NAT (the default).",
+          "type": "string",
+          "const": "nat"
+        },
+        {
+          "description": "Linux shares the Windows network interfaces.",
+          "type": "string",
+          "const": "mirrored"
+        },
+        {
+          "description": "Networking goes through a virtio proxy.",
+          "type": "string",
+          "const": "virtioProxy"
+        },
+        {
+          "description": "No networking.",
+          "type": "string",
+          "const": "none"
+        }
+      ]
+    },
+    "NoBlink": {
+      "type": "string",
+      "enum": [
+        "none"
+      ]
+    },
+    "Notifications": {
+      "type": "object",
+      "properties": {
+        "enable": {
+          "description": "\"Notifications\": get notifications from apps and other senders.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "playSounds": {
+          "description": "\"Allow notifications to play sounds\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showOnLockScreen": {
+          "description": "\"Show notifications on the lock screen\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showTips": {
+          "description": "Additional settings: \"Get tips and suggestions when using Windows\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showWelcomeExperience": {
+          "description": "Additional settings: \"Show the Windows welcome experience after updates\nand when signed in to show what's new and suggested\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "suggestFinishingSetup": {
+          "description": "Additional settings: \"Suggest ways to get the most out of Windows and\nfinish setting up this device\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "OneScreen": {
+      "type": "string",
+      "enum": [
+        "oneScreen"
+      ]
+    },
+    "Package": {
+      "description": "`true` to install, or package options.",
+      "oneOf": [
+        {
+          "const": true
+        },
+        {
+          "$ref": "#/$defs/PackageOptions"
+        }
+      ]
+    },
+    "PackageOptions": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "description": "winget source, e.g. `winget` or `msstore`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Personalization": {
+      "type": "object",
+      "properties": {
+        "accentColor": {
+          "description": "Colors > \"Accent color\": `automatic` picks it from the wallpaper, or a\ncolor like `\"#0078D4\"`. The lighter and darker shades Windows derives\nfrom it are approximated.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^(automatic|#[0-9A-Fa-f]{6})$"
+        },
+        "appMode": {
+          "description": "Colors > \"Choose your default app mode\": the color apps use.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Mode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "showAccentColorOnStartAndTaskbar": {
+          "description": "Colors > \"Show accent color on Start and taskbar\". Only has an effect\nwith `windowsMode: dark`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showAccentColorOnTitleBars": {
+          "description": "Colors > \"Show accent color on title bars and window borders\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showLockScreenTips": {
+          "description": "Lock screen > \"Get fun facts, tips, tricks, and more on your lock\nscreen\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "transparencyEffects": {
+          "description": "Colors > \"Transparency effects\": translucent windows and surfaces.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "wallpaper": {
+          "description": "Background: full Windows path to the desktop picture, e.g.\n`C:\\Users\\me\\Pictures\\wall.jpg`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "wallpaperFit": {
+          "description": "Background > \"Choose a fit for your desktop image\".",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WallpaperFit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "windowsMode": {
+          "description": "Colors > \"Choose your default Windows mode\": the color of Start, the\ntaskbar and other parts of Windows.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Mode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "PrimaryButton": {
+      "type": "string",
+      "enum": [
+        "left",
+        "right"
+      ]
+    },
+    "Privacy": {
+      "type": "object",
+      "properties": {
+        "enableAdvertisingId": {
+          "description": "General: \"Let apps show me personalized ads by using my advertising ID\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableInkingAndTypingPersonalization": {
+          "description": "Inking & typing personalization: \"Custom inking and typing dictionary\"\n(learns from your typing and handwriting, uses your contacts).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableOnlineSpeechRecognition": {
+          "description": "Speech: \"Online speech recognition\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableTailoredExperiences": {
+          "description": "Diagnostics & feedback: \"Tailored experiences\" (personalized tips, ads\nand recommendations based on diagnostic data).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "improveInkingAndTyping": {
+          "description": "Diagnostics & feedback: \"Improve inking and typing\" (sends inking and\ntyping data to Microsoft).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "sendOptionalDiagnosticData": {
+          "description": "Diagnostics & feedback: \"Send optional diagnostic data\". Machine-wide\n(HKLM): needs vindu to run as administrator. An organization policy\ncan still cap the level.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "shareLanguageListWithWebsites": {
+          "description": "General: \"Let websites show me locally relevant content by accessing my\nlanguage list\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showSuggestedContentInSettings": {
+          "description": "General: \"Show me suggested content in the Settings app\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "storeActivityHistory": {
+          "description": "Activity history: \"Store my activity history on this device\". Set\nthrough the machine-wide group policy (HKLM, \"Allow publishing of User\nActivities\"), so it needs vindu to run as administrator and applies to\nevery user; the Settings toggle then shows as managed.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "trackAppLaunches": {
+          "description": "General: \"Let Windows improve Start and search results by tracking app\nlaunches\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Region": {
+      "type": "object",
+      "properties": {
+        "decimalSymbol": {
+          "description": "\"Decimal symbol\" for numbers, e.g. `.` or `,`. 1 to 3 characters.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "digitGroupingSymbol": {
+          "description": "\"Digit grouping symbol\" (thousands separator) for numbers, e.g. `,`,\n`.` or a space. 1 to 3 characters.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "firstDayOfWeek": {
+          "description": "\"First day of week\".",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Weekday"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "longDate": {
+          "description": "\"Long date\" format, e.g. `dddd, d MMMM yyyy`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "longTime": {
+          "description": "\"Long time\" format, e.g. `HH:mm:ss` or `h:mm:ss tt`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "measurementSystem": {
+          "description": "\"Measurement system\".",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MeasurementSystem"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shortDate": {
+          "description": "\"Short date\" format, e.g. `yyyy-MM-dd` or `d/M/yyyy`. Uses `d`, `M`,\n`y` (`MM` is the month, `mm` would be minutes); put other text in\nsingle quotes.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "shortTime": {
+          "description": "\"Short time\" format, e.g. `HH:mm` (24-hour) or `h:mm tt` (12-hour\nwith AM/PM).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "RegistryData": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "SafeSearch": {
+      "type": "string",
+      "enum": [
+        "off",
+        "moderate",
+        "strict"
+      ]
+    },
+    "Script": {
+      "description": "A script: its path, or a path and the user to run it as.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/ScriptOptions"
+        }
+      ]
+    },
+    "ScriptOptions": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "The script file, relative to the config file that lists it.",
+          "type": "string"
+        },
+        "user": {
+          "description": "The Linux user to run it as, e.g. `root`. Default: the distro's\n`user`, or its default user.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ]
+    },
+    "Search": {
+      "type": "object",
+      "properties": {
+        "cloudContentMicrosoftAccount": {
+          "description": "Cloud content search: include results from your Microsoft account\n(OneDrive, Outlook, Bing).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "cloudContentWorkAccount": {
+          "description": "Cloud content search: include results from your work or school\naccount (OneDrive for Business, Outlook, SharePoint).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableSearchHistory": {
+          "description": "Search history on this device: use your searches to improve results.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "safeSearch": {
+          "description": "SafeSearch filtering of adult content in web results.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SafeSearch"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "showSearchHighlights": {
+          "description": "Show search highlights (trending searches and daily content) in Search.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showWebResults": {
+          "description": "Show web (Bing) results and suggestions when searching from Start or\nthe taskbar. Turning this off also sets the per-user policy\n`DisableSearchBoxSuggestions`, which also turns off recent search\nsuggestions in the File Explorer search box.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "SearchBox": {
+      "oneOf": [
+        {
+          "description": "No search on the taskbar.",
+          "type": "string",
+          "const": "hidden"
+        },
+        {
+          "description": "Search icon only.",
+          "type": "string",
+          "const": "icon"
+        },
+        {
+          "description": "Search icon and label.",
+          "type": "string",
+          "const": "iconAndLabel"
+        },
+        {
+          "description": "Search box.",
+          "type": "string",
+          "const": "box"
+        }
+      ]
+    },
+    "Settings": {
+      "description": "Windows settings, grouped by the part of Windows they belong to.",
+      "type": "object",
+      "properties": {
+        "accessibility": {
+          "description": "Accessibility: visual effects, keyboard helpers and text size.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Accessibility"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "desktop": {
+          "description": "Desktop icons and desktop behavior.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Desktop"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "explorer": {
+          "description": "File Explorer settings (Folder Options).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Explorer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gaming": {
+          "description": "Gaming: Game Bar, Game Mode, captures.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Gaming"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "keyboard": {
+          "description": "Keyboard settings.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Keyboard"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mouse": {
+          "description": "Mouse settings.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Mouse"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "multitasking": {
+          "description": "Multitasking: snap windows, Alt+Tab, title bar shake.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Multitasking"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notifications": {
+          "description": "Notifications and Do not disturb.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Notifications"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "personalization": {
+          "description": "Personalization: colors, theme, background, lock screen.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Personalization"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "privacy": {
+          "description": "Privacy & security: ads, diagnostics, activity history.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Privacy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "region": {
+          "description": "Region formats: time, date, first day of week.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Region"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "search": {
+          "description": "Search settings: web results, search history, highlights.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Search"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "start": {
+          "description": "Start menu.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Start"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "system": {
+          "description": "System: clipboard, storage, and other System pages.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/System"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "taskbar": {
+          "description": "Taskbar.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Taskbar"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "ShowAppsOn": {
+      "oneOf": [
+        {
+          "description": "All taskbars.",
+          "type": "string",
+          "const": "allTaskbars"
+        },
+        {
+          "description": "Main taskbar and the taskbar where the window is open.",
+          "type": "string",
+          "const": "mainAndWhereOpen"
+        },
+        {
+          "description": "Only the taskbar where the window is open.",
+          "type": "string",
+          "const": "whereOpen"
+        }
+      ]
+    },
+    "Size": {
+      "description": "A size such as `8GB`, or a number of bytes.",
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "Start": {
+      "type": "object",
+      "properties": {
+        "layout": {
+          "description": "Start layout: room for pins versus recommendations. Used by the\nWindows 11 23H2/24H2 Start menu; the redesigned Start menu ignores it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Layout"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "showAccountNotifications": {
+          "description": "Show account-related notifications.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showMostUsedApps": {
+          "description": "Show most used apps.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showRecentlyAddedApps": {
+          "description": "Show recently added apps.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showRecommendations": {
+          "description": "Show recommendations for tips, shortcuts, new apps, and more.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showRecommendedFiles": {
+          "description": "Show recommended files in Start, recent files in File Explorer, and\nitems in Jump Lists.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showWebsites": {
+          "description": "Show websites from your browsing history.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "StorageSenseCadence": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "everyDay",
+            "everyWeek",
+            "everyMonth"
+          ]
+        },
+        {
+          "description": "During low free disk space (the Windows default).",
+          "type": "string",
+          "const": "lowDiskSpace"
+        }
+      ]
+    },
+    "Sudo": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "off"
+          ]
+        },
+        {
+          "description": "Run the elevated command in a new window.",
+          "type": "string",
+          "const": "newWindow"
+        },
+        {
+          "description": "Run inline, with input to the elevated process disabled.",
+          "type": "string",
+          "const": "inputDisabled"
+        },
+        {
+          "description": "Run inline, like sudo on other systems.",
+          "type": "string",
+          "const": "inline"
+        }
+      ]
+    },
+    "System": {
+      "type": "object",
+      "properties": {
+        "enableClipboardHistory": {
+          "description": "Clipboard: \"Clipboard history\" (Win+V).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableDeveloperMode": {
+          "description": "For developers: \"Developer Mode\" (install apps from any source,\nincluding loose files). Machine-wide (HKLM): needs vindu to run as\nadministrator.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableLongPaths": {
+          "description": "For developers: \"Enable long paths\" (paths longer than 260\ncharacters, for apps that opt in). Machine-wide (HKLM): needs vindu\nto run as administrator.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableStorageSense": {
+          "description": "Storage: \"Storage Sense\" (automatically free up space).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "nearbySharing": {
+          "description": "Nearby sharing: who can share files with this PC.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NearbySharing"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "storageSenseCadence": {
+          "description": "Storage Sense: \"Run Storage Sense\".",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StorageSenseCadence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "storageSenseDeleteTempFiles": {
+          "description": "Storage Sense: \"Keep Windows running smoothly by automatically cleaning\nup temporary system and app files\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "storageSenseDownloadsDays": {
+          "description": "Storage Sense: \"Delete files in my Downloads folder if they haven't\nbeen opened for more than\" this many days: 0 (never), 1, 14, 30 or 60.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "storageSenseRecycleBinDays": {
+          "description": "Storage Sense: \"Delete files in my recycle bin if they have been there\nfor over\" this many days: 0 (never), 1, 14, 30 or 60.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "sudo": {
+          "description": "For developers: \"Enable sudo\" and how it runs (Windows 11 24H2 and\nlater). Machine-wide (HKLM): needs vindu to run as administrator.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sudo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "syncClipboardAcrossDevices": {
+          "description": "Clipboard: \"Share across your devices\" (sync clipboard through your\nMicrosoft account).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Taskbar": {
+      "type": "object",
+      "properties": {
+        "alignment": {
+          "description": "Taskbar alignment: icons on the left or centered.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Alignment"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "autoHide": {
+          "description": "Automatically hide the taskbar.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "combineButtons": {
+          "description": "Combine taskbar buttons and hide labels, on the main taskbar.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Combine"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "combineButtonsOtherTaskbars": {
+          "description": "Combine taskbar buttons and hide labels, on other taskbars.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Combine"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "search": {
+          "description": "How Search appears on the taskbar.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SearchBox"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shareAnyWindow": {
+          "description": "Share any window from my taskbar (in calls in Teams and similar apps).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showAppsOn": {
+          "description": "When using multiple displays, which taskbars show an app's button.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShowAppsOn"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "showBadges": {
+          "description": "Show badges (such as unread counts) on taskbar apps.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showCopilot": {
+          "description": "Show the Copilot button. Only Windows builds that still have the\nCopilot taskbar button (23H2) use this.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showDesktopFromCorner": {
+          "description": "Select the far corner of the taskbar to show the desktop.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showEndTask": {
+          "description": "Show \"End task\" when you right-click an app on the taskbar.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showFlashing": {
+          "description": "Show flashing on taskbar apps that want attention.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showOnAllDisplays": {
+          "description": "Show my taskbar on all displays.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showRecentSearchesOnHover": {
+          "description": "Show recent searches when you hover over the search icon.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showSecondsInClock": {
+          "description": "Show seconds in the system tray clock.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showTaskView": {
+          "description": "Show the Task view button.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showWidgets": {
+          "description": "Show the Widgets button. Some Windows builds block other programs from\nchanging this value; if apply fails, change it in Settings once.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "WallpaperFit": {
+      "type": "string",
+      "enum": [
+        "fill",
+        "fit",
+        "stretch",
+        "tile",
+        "center",
+        "span"
+      ]
+    },
+    "Weekday": {
+      "type": "string",
+      "enum": [
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday"
+      ]
+    },
+    "WhenTyping": {
+      "oneOf": [
+        {
+          "description": "Select the typed item in the view (the Windows default).",
+          "type": "string",
+          "const": "selectItem"
+        },
+        {
+          "description": "Type into the search box.",
+          "type": "string",
+          "const": "searchBox"
+        }
+      ]
+    },
+    "Wsl": {
+      "type": "object",
+      "properties": {
+        "config": {
+          "description": "Settings for all distros, as in the WSL Settings app. Saved in\n`%USERPROFILE%\\.wslconfig`; they take effect after WSL restarts.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WslConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "defaultDistro": {
+          "description": "The distro `wsl` opens when no distro is named.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "distros": {
+          "description": "Linux distros to install and set up, keyed by the name\n`wsl --list --online` shows (e.g. `Ubuntu-24.04`, `Debian`). The value\nis `true`, or options. Having a `wsl` section at all installs WSL\nitself.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Distro"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "WslConfig": {
+      "description": "`.wslconfig` settings, named as in the WSL Settings app.",
+      "type": "object",
+      "properties": {
+        "autoMemoryReclaim": {
+          "description": "\"Auto memory reclaim\": give cached memory back to Windows when idle.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AutoMemoryReclaim"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "defaultVhdSize": {
+          "description": "\"Default VHD size\": the most disk space a new distro may grow to,\ne.g. `1TB`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Size"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "enableAutoProxy": {
+          "description": "\"Auto proxy\": use the Windows HTTP proxy in Linux.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableDnsTunneling": {
+          "description": "\"DNS tunneling\": answer DNS requests from Linux through Windows.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableFirewall": {
+          "description": "\"Firewall\": apply Windows Firewall rules to WSL traffic.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableGuiApplications": {
+          "description": "\"GUI applications\": run Linux GUI apps (WSLg).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableLocalhostForwarding": {
+          "description": "\"Localhost forwarding\": reach Linux servers on `localhost` from\nWindows (NAT mode).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableNestedVirtualization": {
+          "description": "\"Nested virtualization\": run VMs inside WSL.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableSparseVhd": {
+          "description": "\"Sparse VHD\": new distros get a virtual disk that shrinks when files\nare deleted.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "idleTimeout": {
+          "description": "\"VM idle timeout\": milliseconds the VM stays running after the last\ndistro closes.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "memory": {
+          "description": "\"Memory size\": the most memory the WSL VM may use, e.g. `8GB` or\n`512MB`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Size"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "networkingMode": {
+          "description": "\"Networking mode\".",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NetworkingMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "processors": {
+          "description": "\"Processor count\": how many logical processors the WSL VM may use.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "swap": {
+          "description": "\"Swap size\", e.g. `4GB`; `0` turns swap off.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Size"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ROLLING_TAG: rolling
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install mingw-w64 and NSIS
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mingw-w64 nsis
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build exe and installer
+        run: bash scripts/build-installer.sh
+
+      - name: Collect files
+        id: dist
+        run: |
+          pkgid=$(cargo pkgid)
+          version=${pkgid##*[#@]}
+          cp target/x86_64-pc-windows-gnu/release/vindu.exe "dist/vindu-$version-portable.exe"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          ls -l dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vindu-${{ steps.dist.outputs.version }}
+          path: dist/*.exe
+          if-no-files-found: error
+
+      # Replace the rolling draft release with this build. Drafts have no
+      # tag until published, so look the old one up by tag_name in the list.
+      - name: Update rolling draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.dist.outputs.version }}
+        run: |
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+              --jq ".[] | select(.draft and .tag_name == \"$ROLLING_TAG\") | .id"); do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+          done
+          gh release create "$ROLLING_TAG" dist/*.exe \
+            --draft \
+            --target "$GITHUB_SHA" \
+            --title "Rolling build $VERSION (${GITHUB_SHA::7})" \
+            --notes "Latest build of \`main\` at $GITHUB_SHA."

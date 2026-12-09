@@ -1,0 +1,7 @@
+# vindu only targets Windows. Building from WSL cross-compiles with mingw-w64,
+# and the resulting .exe can be run straight from WSL (it executes on Windows).
+[build]
+target = "x86_64-pc-windows-gnu"
+
+[target.x86_64-pc-windows-gnu]
+linker = "x86_64-w64-mingw32-gcc"

@@ -1,0 +1,237 @@
+# yaml-language-server: $schema=../schema.json
+
+# Merge in other config files, relative to this one. A folder imports every
+# .yaml/.yml file in it. Sections merge key by key; a setting given two
+# different values is an error.
+# imports:
+#   - ./apps.yaml
+#   - ./desktop
+
+# Apps to install with winget, keyed by package id.
+packages:
+  Git.Git: true
+  9PFXXSHC64H3: { source: msstore } # Raycast, from the Microsoft Store
+
+# Windows settings, grouped by the part of Windows they belong to. Every
+# option is optional; leave out what you don't want vindu to manage.
+settings:
+  personalization:
+    windowsMode: dark # light or dark; default: light
+    appMode: dark # light or dark; default: light
+    transparencyEffects: true # default: true
+    accentColor: "#0078D4" # "#RRGGBB" or automatic (from the wallpaper); default: "#0078D4"
+    showAccentColorOnStartAndTaskbar: false # needs windowsMode: dark; default: false
+    showAccentColorOnTitleBars: false # default: false
+    wallpaper: C:\Windows\Web\Wallpaper\Windows\img0.jpg # full path; default: this file
+    wallpaperFit: fill # fill, fit, stretch, tile, center or span; default: fill
+    showLockScreenTips: false # default: true
+  desktop:
+    showIcons: true # default: true
+    showComputer: true # "This PC"; default: false
+    showUserFiles: false # default: false
+    showNetwork: false # default: false
+    showRecycleBin: true # default: true
+    showControlPanel: false # default: false
+    showWindowsVersion: false # edition/build in the desktop corner; default: false
+  taskbar:
+    alignment: left # left or center; default: center
+    search: hidden # hidden, icon, iconAndLabel or box; default: box
+    showTaskView: false # default: true
+    showWidgets: false # default: true
+    showCopilot: false # only on builds with the button; default: true
+    combineButtons: always # always, whenFull or never; default: always
+    combineButtonsOtherTaskbars: whenFull # same choices; default: always
+    showOnAllDisplays: true # default: false
+    showAppsOn: whereOpen # allTaskbars, mainAndWhereOpen or whereOpen; default: allTaskbars
+    autoHide: false # default: false
+    showSecondsInClock: true # default: false
+    showEndTask: true # default: false
+    showBadges: true # default: true
+    showFlashing: true # default: true
+    shareAnyWindow: false # default: false
+    showDesktopFromCorner: true # default: true
+    showRecentSearchesOnHover: false # default: true
+  start:
+    layout: morePins # default, morePins or moreRecommendations; default: default
+    showRecentlyAddedApps: false # default: true
+    showMostUsedApps: false # default: true
+    showRecommendedFiles: false # also recent files in Explorer and Jump Lists; default: true
+    showRecommendations: false # default: true
+    showWebsites: false # default: true
+    showAccountNotifications: false # default: true
+  search:
+    showWebResults: false # default: true
+    showSearchHighlights: false # default: true
+    cloudContentMicrosoftAccount: false # default: true
+    cloudContentWorkAccount: false # default: true
+    enableSearchHistory: false # default: true
+    safeSearch: moderate # off, moderate or strict; default: moderate
+  explorer:
+    showFileExtensions: true # default: false
+    showHidden: true # default: false
+    showProtectedSystemFiles: false # default: false
+    launchTo: thisPc # home or thisPc; default: home
+    compactView: true # default: false
+    showCheckBoxes: false # default: false
+    showFullPathInTitleBar: true # default: false
+    showStatusBar: true # default: true
+    showPreviewHandlers: true # default: true
+    showSyncProviderNotifications: false # default: true
+    driveLetters: afterName # afterName, beforeName, networkBeforeName or hidden; default: afterName
+    showEmptyDrives: false # default: false
+    showFolderMergeConflicts: true # default: false
+    separateProcess: false # launch folder windows in a separate process; default: false
+    restorePreviousFolders: false # reopen folder windows at sign-in; default: false
+    showFolderSizeInTips: true # default: true
+    showPopUpDescriptions: true # default: true
+    showEncryptedOrCompressedInColor: false # default: false
+    showThumbnails: true # default: true
+    showFileIconOnThumbnails: true # default: true
+    enableSharingWizard: true # default: true
+    whenTyping: selectItem # selectItem or searchBox; default: selectItem
+    # Home (Quick access)
+    showRecentFiles: false # default: true
+    showFrequentFolders: false # default: true
+    showOfficeFiles: false # default: true
+    # Navigation pane
+    showLibraries: false # default: false
+    showNetwork: true # default: true
+    showGallery: false # default: true
+    showHome: true # default: true
+    expandToOpenFolder: true # default: false
+    showAllFolders: false # default: false
+    showAvailabilityStatus: false # default: false
+  mouse:
+    acceleration: false # "Enhance pointer precision"; default: true
+    pointerSpeed: 10 # 1 (slowest) to 20 (fastest); default: 10
+    primaryButton: left # left or right; default: left
+    linesToScroll: 3 # 1-100, or oneScreen; default: 3
+    charactersToScroll: 3 # horizontal tilt, 1-100; default: 3
+    scrollInactiveWindows: true # default: true
+    doubleClickSpeed: 500 # ms between clicks, 200 (fast) to 900 (slow); default: 500
+    pointerTrails: 0 # 0 = off, or length 2 (short) to 7 (long); default: 0
+    showPointerLocationOnCtrl: false # default: false
+  keyboard:
+    repeatDelay: 1 # 0 (short) to 3 (long); default: 1
+    repeatRate: 31 # 0 (slow) to 31 (fast); default: 31
+    cursorBlinkRate: 530 # ms, 200-1200, or none; default: 530
+    autocorrectMisspelledWords: true # default: true
+    highlightMisspelledWords: true # default: true
+    showTextSuggestionsOnSoftwareKeyboard: true # default: true
+    showTextSuggestionsOnPhysicalKeyboard: false # default: false
+    printScreenOpensSnippingTool: true # default: true
+    inputLanguageHotkey: leftAltShift # leftAltShift, ctrlShift, graveAccent or none; default: leftAltShift
+    keyboardLayoutHotkey: none # same choices, must differ from the above; default: ctrlShift
+  accessibility:
+    animationEffects: true # default: true
+    alwaysShowScrollbars: false # default: false
+    dismissNotificationsAfter: 5 # seconds, 5-300; default: 5
+    textCursorThickness: 1 # 1-20; default: 1
+    textSize: 100 # percent, 100-225; default: 100
+    stickyKeysShortcut: false # "press Shift five times"; default: true
+    filterKeysShortcut: false # hold right Shift for 8 seconds; default: true
+    toggleKeysShortcut: false # hold Num Lock for 5 seconds; default: true
+    underlineAccessKeys: false # default: false
+    mouseKeys: false # default: false
+    mouseKeysShortcut: false # left Alt + left Shift + Num Lock; default: true
+  multitasking:
+    snapWindows: true # default: true
+    showSnapLayoutsOnMaximizeButton: true # default: true
+    showSnapLayoutsOnDragToTop: false # default: true
+    showWhatToSnapNext: true # default: true
+    showSnappedWindowGroups: true # default: true
+    resizeAdjacentSnappedWindows: true # default: true
+    enableTitleBarWindowShake: false # default: false
+    showTabsFromApps: none # none, mostRecent3, mostRecent5 or mostRecent20; default: mostRecent3
+    taskbarShowsWindowsFrom: allDesktops # onlyThisDesktop or allDesktops; default: onlyThisDesktop
+    altTabShowsWindowsFrom: onlyThisDesktop # same choices; default: onlyThisDesktop
+  notifications:
+    enable: true # default: true
+    showOnLockScreen: false # default: true
+    playSounds: true # default: true
+    showWelcomeExperience: false # default: true
+    suggestFinishingSetup: false # default: true
+    showTips: false # default: true
+  privacy:
+    enableAdvertisingId: false # default: chosen during Windows setup
+    shareLanguageListWithWebsites: false # default: true
+    trackAppLaunches: false # default: true
+    showSuggestedContentInSettings: false # default: true
+    enableOnlineSpeechRecognition: false # default: chosen during Windows setup
+    enableInkingAndTypingPersonalization: false # default: chosen during Windows setup
+    improveInkingAndTyping: false # default: chosen during Windows setup
+    enableTailoredExperiences: false # default: chosen during Windows setup
+    sendOptionalDiagnosticData: false # HKLM, needs admin; default: chosen during Windows setup
+    storeActivityHistory: false # HKLM policy, needs admin; default: not set (Settings decides)
+  system:
+    enableClipboardHistory: true # default: false
+    syncClipboardAcrossDevices: false # default: false
+    enableStorageSense: true # default: false
+    storageSenseCadence: lowDiskSpace # everyDay, everyWeek, everyMonth or lowDiskSpace; default: lowDiskSpace
+    storageSenseDeleteTempFiles: true # default: true
+    storageSenseRecycleBinDays: 30 # 0 (never), 1, 14, 30 or 60; default: 30
+    storageSenseDownloadsDays: 0 # 0 (never), 1, 14, 30 or 60; default: 0
+    nearbySharing: off # off, myDevicesOnly or everyoneNearby; default: off
+    enableDeveloperMode: true # HKLM, needs admin; default: false
+    sudo: inline # off, newWindow, inputDisabled or inline; HKLM, needs admin; default: off
+    enableLongPaths: true # HKLM, needs admin; default: false
+  gaming:
+    openGameBarWithController: false # default: true
+    enableGameRecording: false # takes full effect after sign-out; default: true
+    enableGameMode: true # default: true
+    recordWhatHappened: false # default: false
+    captureAudio: true # default: true
+    captureMicrophone: false # default: false
+    captureMouseCursor: true # default: true
+  region:
+    firstDayOfWeek: monday # monday ... sunday; default: from your region format
+    shortDate: yyyy-MM-dd # d, M, y; MM is month, mm is minutes; default: from your region format
+    longDate: dddd, d MMMM yyyy # default: from your region format
+    shortTime: HH:mm # H = 24-hour, h + tt = 12-hour; default: from your region format
+    longTime: HH:mm:ss # default: from your region format
+    measurementSystem: metric # metric or us; default: from your region format
+    decimalSymbol: "," # default: from your region format
+    digitGroupingSymbol: " " # thousands separator, 1-3 characters; default: from your region format
+
+# Escape hatch for anything without an option in `settings`, keyed by key
+# path, then value name. A number is written as REG_DWORD, text as REG_SZ.
+registry:
+  HKCU\Control Panel\Desktop:
+    MenuShowDelay: "100"
+
+# Windows Subsystem for Linux. Having this section installs WSL itself
+# (needs admin, and may ask for a restart).
+wsl:
+  distros: # names as `wsl --list --online` shows them; `true` or options
+    Ubuntu-26.04:
+      user: me # created if missing (no password yet), made the default user
+      enableSystemd: true # /etc/wsl.conf; takes effect after the distro restarts; already on in current Ubuntu and Debian images
+      enableInterop: true # run Windows programs from Linux; default: true
+      enableWindowsPath: false # add the Windows PATH to $PATH; default: true
+      enableAutomount: true # mount Windows drives under /mnt; default: true
+      hostname: devbox # default: the Windows computer name
+      wslConf: # any other /etc/wsl.conf value, by section and key
+        automount:
+          options: metadata
+      apt: # Debian-based distros only
+        git: true
+        build-essential: true
+      scripts: # run in name order after apt; again whenever the file changes
+        10-setup: wsl/setup.sh # relative to this file; runs as `user`
+        20-root: { path: wsl/root.sh, user: root }
+  defaultDistro: Ubuntu-26.04 # the distro `wsl` opens
+  config: # %USERPROFILE%\.wslconfig; takes effect after WSL restarts (apply --restart-wsl)
+    memory: 8GB # default: half of the PC's memory
+    processors: 4 # default: all
+    swap: 4GB # 0 turns swap off; default: a quarter of memory
+    defaultVhdSize: 1TB # for new distros; default: 1TB
+    enableSparseVhd: true # for new distros; default: false
+    autoMemoryReclaim: gradual # disabled, gradual or dropCache
+    idleTimeout: 60000 # milliseconds; default: 60000
+    networkingMode: mirrored # nat, mirrored, virtioProxy or none; default: nat
+    enableDnsTunneling: true # default: true
+    enableFirewall: true # default: true
+    enableAutoProxy: true # default: true
+    enableLocalhostForwarding: true # NAT mode only; default: true
+    enableGuiApplications: true # default: true
+    enableNestedVirtualization: true # default: true
