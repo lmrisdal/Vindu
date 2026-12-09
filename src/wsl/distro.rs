@@ -164,12 +164,12 @@ impl Resource for DistroUser {
 
     fn check(&self, _ctx: &mut Context) -> Result<Status> {
         let Some(key) = distro_key(&self.distro) else {
-            return Ok(after_install("created, default"));
+            return Ok(after_install("create as default user"));
         };
         let Some(uid) = self.uid()? else {
             return Ok(Status::Change {
                 from: None,
-                to: "created, default".into(),
+                to: "create as default user".into(),
             });
         };
         let default = key.get_u32("DefaultUid").unwrap_or(0);
@@ -313,14 +313,14 @@ impl Resource for AptPackage {
 
     fn check(&self, ctx: &mut Context) -> Result<Status> {
         if !is_registered(&self.distro) {
-            return Ok(after_install("installed"));
+            return Ok(after_install("install"));
         }
         Ok(if self.installed(ctx)?.contains(&self.package) {
             Status::Ok
         } else {
             Status::Change {
                 from: None,
-                to: "installed".into(),
+                to: "install".into(),
             }
         })
     }

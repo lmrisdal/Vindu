@@ -23,10 +23,12 @@ pub mod taskbar;
 
 use std::ffi::c_void;
 use std::ops::RangeInclusive;
+use std::sync::OnceLock;
 
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail};
 use schemars::JsonSchema;
 use serde::Deserialize;
+use serde_norway::{Mapping, Value};
 
 use crate::config::RegistryData;
 use crate::registry::RegistryValue;
@@ -73,10 +75,59 @@ pub struct Settings {
     pub system: Option<system::System>,
     /// Taskbar.
     pub taskbar: Option<taskbar::Taskbar>,
+    /// The `settings` section as written, so each option can be shown in
+    /// the plan by its own name and value.
+    #[serde(skip)]
+    pub yaml: Value,
+}
+
+/// Turns every configured option into one resource named after it, e.g.
+/// `settings.explorer.showHidden`, that wraps the registry values and other
+/// resources the option is made of.
+pub fn resources(settings: &Settings, out: &mut Resources) -> Result<()> {
+    // Options are checked together first, for rules that span several.
+    area_resources(settings, &mut Resources::new())?;
+
+    let Value::Mapping(areas) = &settings.yaml else {
+        return Ok(());
+    };
+    for (area, options) in areas {
+        let (Some(area), Value::Mapping(options)) = (area.as_str(), options) else {
+            continue;
+        };
+        for (option, value) in options {
+            let Some(option) = option.as_str() else {
+                continue;
+            };
+            if value.is_null() {
+                continue;
+            }
+            let inner = option_resources(area, option, value)?;
+            out.push(Box::new(Setting {
+                area: area.to_string(),
+                option: option.to_string(),
+                value: value.clone(),
+                inner,
+            }));
+        }
+    }
+    Ok(())
+}
+
+/// The resources for `settings.<area>.<option>: <value>` on its own.
+fn option_resources(area: &str, option: &str, value: &Value) -> Result<Resources> {
+    let mut options = Mapping::new();
+    options.insert(option.into(), value.clone());
+    let mut areas = Mapping::new();
+    areas.insert(area.into(), Value::Mapping(options));
+    let settings: Settings = serde_norway::from_value(Value::Mapping(areas))?;
+    let mut out = Resources::new();
+    area_resources(&settings, &mut out)?;
+    Ok(out)
 }
 
 /// Turns every configured area into resources.
-pub fn resources(settings: &Settings, out: &mut Resources) -> Result<()> {
+fn area_resources(settings: &Settings, out: &mut Resources) -> Result<()> {
     macro_rules! area {
         ($($field:ident),* $(,)?) => {
             $(if let Some(area) = &settings.$field {
@@ -102,6 +153,165 @@ pub fn resources(settings: &Settings, out: &mut Resources) -> Result<()> {
         taskbar,
     );
     Ok(())
+}
+
+/// One option, e.g. `settings.explorer.showHidden: true`, and the resources
+/// it is made of. The plan shows the option instead of its registry values.
+struct Setting {
+    area: String,
+    option: String,
+    value: Value,
+    inner: Resources,
+}
+
+impl Setting {
+    /// Whether every inner resource already matches. Also returns what the
+    /// ones that don't currently hold, as their own `check` shows it.
+    fn matches(resources: &Resources, ctx: &mut Context) -> Result<(bool, Vec<String>)> {
+        let mut ok = true;
+        let mut current = Vec::new();
+        for resource in resources {
+            match resource.check(ctx).with_context(|| resource.label())? {
+                Status::Ok => {}
+                Status::Change { from, .. } => {
+                    ok = false;
+                    current.extend(from);
+                }
+            }
+        }
+        Ok((ok, current))
+    }
+
+    /// The option's current value: the first other value the option can take
+    /// whose resources all match the machine, if any.
+    fn current(&self, raw: &[String], ctx: &mut Context) -> Option<Value> {
+        let mut candidates = schema_values(&self.area, &self.option);
+        for text in raw {
+            let text = text
+                .strip_prefix('"')
+                .and_then(|t| t.strip_suffix('"'))
+                .unwrap_or(text);
+            if let Ok(value) = serde_norway::from_str::<Value>(text) {
+                candidates.push(value);
+            }
+            candidates.push(Value::String(text.to_string()));
+        }
+        candidates
+            .into_iter()
+            .filter(|c| *c != self.value)
+            .find(|candidate| {
+                option_resources(&self.area, &self.option, candidate)
+                    .and_then(|resources| Self::matches(&resources, ctx))
+                    .is_ok_and(|(ok, _)| ok)
+            })
+    }
+}
+
+impl Resource for Setting {
+    fn label(&self) -> String {
+        format!("settings.{}.{}", self.area, self.option)
+    }
+
+    fn check(&self, ctx: &mut Context) -> Result<Status> {
+        let (ok, raw) = Self::matches(&self.inner, ctx)?;
+        if ok {
+            return Ok(Status::Ok);
+        }
+        Ok(Status::Change {
+            from: self.current(&raw, ctx).map(|v| show(&v)),
+            to: show(&self.value),
+        })
+    }
+
+    fn apply(&self, ctx: &mut Context) -> Result<()> {
+        for resource in &self.inner {
+            if !matches!(resource.check(ctx), Ok(Status::Ok)) {
+                resource.apply(ctx).with_context(|| resource.label())?;
+            }
+        }
+        Ok(())
+    }
+
+    fn effects(&self) -> Vec<Effect> {
+        self.inner.iter().flat_map(|r| r.effects()).collect()
+    }
+}
+
+/// A config value as written in YAML, on one line.
+fn show(value: &Value) -> String {
+    match value {
+        // Quoted when spaces would otherwise be invisible.
+        Value::String(s) if s.is_empty() || s.trim() != s => format!("{s:?}"),
+        Value::String(s) => s.clone(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => n.to_string(),
+        other => serde_json::to_string(other).unwrap_or_else(|_| format!("{other:?}")),
+    }
+}
+
+/// The values `settings.<area>.<option>` can take, when there are only a
+/// few: `true`/`false` and enum names, from the JSON schema.
+fn schema_values(area: &str, option: &str) -> Vec<Value> {
+    static SCHEMA: OnceLock<serde_json::Value> = OnceLock::new();
+    let schema = SCHEMA.get_or_init(|| schemars::schema_for!(Settings).to_value());
+    let defs = &schema["$defs"];
+    let mut out = Vec::new();
+    if let Some(area) = find_property(defs, &schema["properties"][area]) {
+        collect_values(defs, &area["properties"][option], &mut out);
+    }
+    out.into_iter()
+        .filter_map(|v| serde_norway::to_value(v).ok())
+        .collect()
+}
+
+/// The object schema behind `$ref` and `anyOf: [<ref>, null]`.
+fn find_property<'a>(
+    defs: &'a serde_json::Value,
+    schema: &'a serde_json::Value,
+) -> Option<&'a serde_json::Value> {
+    if schema.get("properties").is_some() {
+        return Some(schema);
+    }
+    let all = [&schema["$ref"]]
+        .into_iter()
+        .chain(schema["anyOf"].as_array().into_iter().flatten());
+    for part in all {
+        if let Some(name) = part.as_str().and_then(|r| r.strip_prefix("#/$defs/")) {
+            return find_property(defs, &defs[name]);
+        }
+        if let Some(found) = part.get("$ref").and_then(|_| find_property(defs, part)) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn collect_values(
+    defs: &serde_json::Value,
+    schema: &serde_json::Value,
+    out: &mut Vec<serde_json::Value>,
+) {
+    if let Some(name) = schema["$ref"]
+        .as_str()
+        .and_then(|r| r.strip_prefix("#/$defs/"))
+    {
+        collect_values(defs, &defs[name], out);
+    }
+    for key in ["anyOf", "oneOf"] {
+        for part in schema[key].as_array().into_iter().flatten() {
+            collect_values(defs, part, out);
+        }
+    }
+    out.extend(schema["enum"].as_array().into_iter().flatten().cloned());
+    out.extend(schema.get("const").cloned());
+    let types = &schema["type"];
+    let boolean = types == "boolean"
+        || types
+            .as_array()
+            .is_some_and(|t| t.iter().any(|t| t == "boolean"));
+    if boolean {
+        out.extend([true.into(), false.into()]);
+    }
 }
 
 /// Adds a REG_DWORD value with the given effects.
@@ -226,5 +436,37 @@ impl Resource for SpiToggle {
             usize::from(self.value) as *mut c_void,
             SPIF_UPDATEINIFILE | SPIF_SENDCHANGE,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lists_option_values() {
+        let values = |area, option| -> Vec<String> {
+            schema_values(area, option).iter().map(show).collect()
+        };
+        assert_eq!(values("explorer", "showHidden"), ["true", "false"]);
+        assert_eq!(values("explorer", "launchTo"), ["home", "thisPc"]);
+        assert_eq!(values("mouse", "linesToScroll"), ["oneScreen"]);
+        assert!(values("mouse", "pointerSpeed").is_empty());
+        assert!(values("explorer", "noSuchOption").is_empty());
+    }
+
+    #[test]
+    fn one_resource_per_option() {
+        let config = crate::config::Config::parse(
+            "settings: { mouse: { acceleration: false, pointerSpeed: 10 } }\n",
+        )
+        .unwrap();
+        let mut out = Resources::new();
+        resources(&config.settings, &mut out).unwrap();
+        let labels: Vec<_> = out.iter().map(|r| r.label()).collect();
+        assert_eq!(
+            labels,
+            ["settings.mouse.acceleration", "settings.mouse.pointerSpeed"]
+        );
     }
 }

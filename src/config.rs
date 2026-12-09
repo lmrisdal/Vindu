@@ -137,12 +137,20 @@ impl Config {
         if !conflicts.is_empty() {
             bail!("conflicting settings:\n  {}", conflicts.join("\n  "));
         }
-        serde_norway::from_value(Value::Mapping(loader.merged)).context("invalid merged config")
+        Self::from_value(Value::Mapping(loader.merged)).context("invalid merged config")
+    }
+
+    /// Deserializes a merged config, keeping the `settings` tree as written.
+    fn from_value(value: Value) -> Result<Config> {
+        let yaml = value.get("settings").cloned().unwrap_or_default();
+        let mut config: Config = serde_norway::from_value(value)?;
+        config.settings.yaml = yaml;
+        Ok(config)
     }
 
     #[cfg(test)]
     pub fn parse(text: &str) -> Result<Config> {
-        Ok(serde_norway::from_value(parse_value(text)?)?)
+        Self::from_value(parse_value(text)?)
     }
 }
 

@@ -300,7 +300,7 @@ impl Resource for WslInstalled {
         } else {
             Status::Change {
                 from: None,
-                to: "installed".into(),
+                to: "install".into(),
             }
         })
     }
@@ -331,7 +331,7 @@ impl Resource for DistroInstalled {
         } else {
             Status::Change {
                 from: None,
-                to: "installed".into(),
+                to: "install".into(),
             }
         })
     }

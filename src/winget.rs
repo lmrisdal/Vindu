@@ -89,7 +89,7 @@ impl Resource for WingetPackage {
         } else {
             Status::Change {
                 from: None,
-                to: "installed".into(),
+                to: "install".into(),
             }
         })
     }
