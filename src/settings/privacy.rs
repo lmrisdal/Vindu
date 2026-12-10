@@ -1,11 +1,11 @@
 //! `settings.privacy`: Privacy & security > General, Speech, Inking & typing
-//! personalization, Diagnostics & feedback, Activity history.
+//! personalization, Diagnostics & feedback, Location, Activity history.
 
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::{Resources, dword, flag};
+use super::{Resources, dword, flag, string};
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -35,6 +35,9 @@ pub struct Privacy {
     /// (HKLM): needs vindu to run as administrator. An organization policy
     /// can still cap the level.
     pub send_optional_diagnostic_data: Option<bool>,
+    /// Location: "Location services", for every user of this PC.
+    /// Machine-wide (HKLM): needs vindu to run as administrator.
+    pub enable_location_services: Option<bool>,
     /// Activity history: "Store my activity history on this device". Set
     /// through the machine-wide group policy (HKLM, "Allow publishing of User
     /// Activities"), so it needs vindu to run as administrator and applies to
@@ -136,6 +139,22 @@ pub fn resources(privacy: &Privacy, out: &mut Resources) -> Result<()> {
             &[],
         )?;
     }
+    if let Some(on) = privacy.enable_location_services {
+        string(
+            out,
+            r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location",
+            "Value",
+            if on { "Allow" } else { "Deny" },
+            &[],
+        )?;
+        dword(
+            out,
+            r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Sensor\Overrides\{BFA794E4-F964-4FDB-90F6-51056BFE4B44}",
+            "SensorPermissionState",
+            flag(on),
+            &[],
+        )?;
+    }
     if let Some(on) = privacy.store_activity_history {
         dword(
             out,
@@ -167,6 +186,7 @@ settings:
     improveInkingAndTyping: false
     enableTailoredExperiences: false
     sendOptionalDiagnosticData: false
+    enableLocationServices: false
     storeActivityHistory: false
 ",
         )
@@ -176,7 +196,7 @@ settings:
         assert_eq!(privacy.store_activity_history, Some(false));
         let mut out = Vec::new();
         super::resources(&privacy, &mut out).unwrap();
-        assert_eq!(out.len(), 15);
+        assert_eq!(out.len(), 17);
     }
 
     #[test]

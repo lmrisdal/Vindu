@@ -39,8 +39,19 @@ pub struct Config {
     #[serde(default)]
     pub settings: Settings,
 
+    /// Tweaks without a page in Settings: policies, boot and hardware
+    /// behavior, classic menus. Most are machine-wide and need admin.
+    #[serde(default)]
+    pub tweaks: crate::tweaks::Tweaks,
+
+    /// Windows services, keyed by service name (as `sc query` shows it, e.g.
+    /// `DiagTrack`), with the startup type to set. Needs admin.
+    #[serde(default)]
+    pub services: BTreeMap<String, crate::services::StartupType>,
+
     /// Raw registry values, for anything without an option in `settings`.
-    /// Keyed by key path (`HKCU\...` or `HKLM\...`), then by value name.
+    /// Keyed by key path (`HKCU\...`, `HKLM\...` or `HKU\...`), then by
+    /// value name.
     /// A number is written as REG_DWORD, text as REG_SZ.
     #[serde(default)]
     pub registry: BTreeMap<String, BTreeMap<String, RegistryData>>,
@@ -117,6 +128,10 @@ impl JsonSchema for Package {
 pub enum RegistryData {
     Dword(u32),
     String(String),
+    /// REG_QWORD, for settings that need it. Not offered in `registry`.
+    #[serde(skip)]
+    #[schemars(skip)]
+    Qword(u64),
 }
 
 impl fmt::Display for RegistryData {
@@ -124,6 +139,7 @@ impl fmt::Display for RegistryData {
         match self {
             RegistryData::Dword(n) => write!(f, "{n}"),
             RegistryData::String(s) => write!(f, "\"{s}\""),
+            RegistryData::Qword(n) => write!(f, "{n}"),
         }
     }
 }
@@ -143,8 +159,10 @@ impl Config {
     /// Deserializes a merged config, keeping the `settings` tree as written.
     fn from_value(value: Value) -> Result<Config> {
         let yaml = value.get("settings").cloned().unwrap_or_default();
+        let tweaks = value.get("tweaks").cloned().unwrap_or_default();
         let mut config: Config = serde_norway::from_value(value)?;
         config.settings.yaml = yaml;
+        config.tweaks.yaml = tweaks;
         Ok(config)
     }
 

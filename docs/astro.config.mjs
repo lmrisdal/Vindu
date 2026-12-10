@@ -41,6 +41,7 @@ export default defineConfig({
             { label: "Command Line", slug: "reference/cli" },
             { label: "Config File", slug: "reference/config-file" },
             { label: "Settings", collapsed: false, autogenerate: { directory: "reference/settings" } },
+            { label: "Tweaks", slug: "reference/tweaks" },
             { label: "WSL", slug: "reference/wsl" },
           ],
         },

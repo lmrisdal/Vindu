@@ -2,6 +2,8 @@
 
 use anyhow::{Context as _, Result, bail};
 
+use windows_sys::Win32::Storage::FileSystem::DELETE;
+
 use crate::config::RegistryData;
 use crate::resource::{Context, Effect, Resource, Status};
 
@@ -9,6 +11,8 @@ use crate::resource::{Context, Effect, Resource, Status};
 pub enum Hive {
     CurrentUser,
     LocalMachine,
+    /// `HKEY_USERS`, e.g. `HKU\.DEFAULT` for the sign-in screen.
+    Users,
 }
 
 impl Hive {
@@ -16,6 +20,7 @@ impl Hive {
         match self {
             Hive::CurrentUser => "HKCU",
             Hive::LocalMachine => "HKLM",
+            Hive::Users => "HKU",
         }
     }
 
@@ -23,7 +28,23 @@ impl Hive {
         match self {
             Hive::CurrentUser => windows_registry::CURRENT_USER,
             Hive::LocalMachine => windows_registry::LOCAL_MACHINE,
+            Hive::Users => windows_registry::USERS,
         }
+    }
+
+    /// Whether writing to `path` in this hive needs administrator rights.
+    /// The user can only read their own policy keys in HKCU.
+    pub fn needs_admin(self, path: &str) -> bool {
+        const USER_POLICIES: [&str; 2] = [
+            r"software\policies",
+            r"software\microsoft\windows\currentversion\policies",
+        ];
+        let path = path.to_ascii_lowercase();
+        self != Hive::CurrentUser
+            || USER_POLICIES.iter().any(|p| {
+                path.strip_prefix(p)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('\\'))
+            })
     }
 }
 
@@ -34,7 +55,8 @@ pub fn parse_path(path: &str) -> Result<(Hive, String)> {
     let hive = match root.trim_end_matches(':').to_ascii_uppercase().as_str() {
         "HKCU" | "HKEY_CURRENT_USER" => Hive::CurrentUser,
         "HKLM" | "HKEY_LOCAL_MACHINE" => Hive::LocalMachine,
-        other => bail!("unsupported registry hive '{other}' in '{path}' (use HKCU or HKLM)"),
+        "HKU" | "HKEY_USERS" => Hive::Users,
+        other => bail!("unsupported registry hive '{other}' in '{path}' (use HKCU, HKLM or HKU)"),
     };
     if rest.is_empty() {
         bail!("registry path '{path}' has no key after the hive");
@@ -76,6 +98,12 @@ impl RegistryValue {
         match self.value {
             RegistryData::Dword(_) => as_dword().or_else(as_string),
             RegistryData::String(_) => as_string().or_else(as_dword),
+            // A REG_DWORD with the same number counts as a match.
+            RegistryData::Qword(_) => key
+                .get_u64(&self.name)
+                .ok()
+                .map(RegistryData::Qword)
+                .or_else(as_string),
         }
     }
 }
@@ -109,6 +137,7 @@ impl Resource for RegistryValue {
         match &self.value {
             RegistryData::Dword(n) => key.set_u32(&self.name, *n)?,
             RegistryData::String(s) => key.set_string(&self.name, s)?,
+            RegistryData::Qword(n) => key.set_u64(&self.name, *n)?,
         }
         Ok(())
     }
@@ -118,13 +147,205 @@ impl Resource for RegistryValue {
     }
 
     fn needs_admin(&self) -> bool {
-        self.hive == Hive::LocalMachine
+        self.hive.needs_admin(&self.path)
+    }
+}
+
+/// A registry value, or a whole key, that should not exist. Used to turn
+/// off a policy so Windows goes back to its own default.
+pub struct RegistryAbsent {
+    pub hive: Hive,
+    pub path: String,
+    /// The value to delete, or `None` to delete the key with everything in it.
+    pub name: Option<String>,
+    pub effects: Vec<Effect>,
+}
+
+impl RegistryAbsent {
+    pub fn value(path: &str, name: &str) -> Result<Self> {
+        let (hive, path) = parse_path(path)?;
+        Ok(Self {
+            hive,
+            path,
+            name: Some(name.to_string()),
+            effects: Vec::new(),
+        })
+    }
+
+    pub fn key(path: &str) -> Result<Self> {
+        let (hive, path) = parse_path(path)?;
+        Ok(Self {
+            hive,
+            path,
+            name: None,
+            effects: Vec::new(),
+        })
+    }
+
+    /// What is there now, as the plan shows it, or `None` if nothing is.
+    fn current(&self) -> Option<String> {
+        let key = self.hive.key().open(&self.path).ok()?;
+        let Some(name) = &self.name else {
+            return Some("present".to_string());
+        };
+        let text = match key.get_type(name).ok()? {
+            windows_registry::Type::U32 | windows_registry::Type::U64 => {
+                key.get_u64(name).ok()?.to_string()
+            }
+            windows_registry::Type::String | windows_registry::Type::ExpandString => {
+                format!("\"{}\"", key.get_string(name).ok()?)
+            }
+            _ => "set".to_string(),
+        };
+        Some(text)
+    }
+}
+
+impl Resource for RegistryAbsent {
+    fn label(&self) -> String {
+        match &self.name {
+            Some(name) => format!("registry {}\\{} {}", self.hive.short(), self.path, name),
+            None => format!("registry {}\\{}", self.hive.short(), self.path),
+        }
+    }
+
+    fn check(&self, _ctx: &mut Context) -> Result<Status> {
+        Ok(match self.current() {
+            None => Status::Ok,
+            Some(current) => Status::Change {
+                from: Some(current),
+                to: "(not set)".to_string(),
+            },
+        })
+    }
+
+    fn apply(&self, _ctx: &mut Context) -> Result<()> {
+        let context = || format!("could not delete {}", self.label());
+        match &self.name {
+            Some(name) => {
+                let key = self
+                    .hive
+                    .key()
+                    .options()
+                    .write()
+                    .open(&self.path)
+                    .with_context(context)?;
+                key.remove_value(name).with_context(context)?;
+            }
+            None => {
+                let (parent, leaf) = self.path.rsplit_once('\\').unwrap_or(("", &self.path));
+                let parent = self
+                    .hive
+                    .key()
+                    .options()
+                    .read()
+                    .write()
+                    .access(DELETE)
+                    .open(parent)
+                    .with_context(context)?;
+                // Deletes `leaf` itself along with everything in it.
+                parent.remove_tree(leaf).with_context(context)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn effects(&self) -> Vec<Effect> {
+        self.effects.clone()
+    }
+
+    fn needs_admin(&self) -> bool {
+        self.hive.needs_admin(&self.path)
+    }
+}
+
+/// Some bits of a REG_DWORD, for values that pack several options (such as
+/// `DisabledComponents`). Bits outside `mask` are left as they are.
+pub struct RegistryBits {
+    pub hive: Hive,
+    pub path: String,
+    pub name: String,
+    pub mask: u32,
+    pub bits: u32,
+    pub effects: Vec<Effect>,
+}
+
+impl RegistryBits {
+    pub fn new(path: &str, name: &str, mask: u32, bits: u32) -> Result<Self> {
+        let (hive, path) = parse_path(path)?;
+        Ok(Self {
+            hive,
+            path,
+            name: name.to_string(),
+            mask,
+            bits: bits & mask,
+            effects: Vec::new(),
+        })
+    }
+
+    fn read(&self) -> Option<u32> {
+        let key = self.hive.key().open(&self.path).ok()?;
+        key.get_u32(&self.name).ok()
+    }
+}
+
+impl Resource for RegistryBits {
+    fn label(&self) -> String {
+        format!(
+            "registry {}\\{} {}",
+            self.hive.short(),
+            self.path,
+            self.name
+        )
+    }
+
+    fn check(&self, _ctx: &mut Context) -> Result<Status> {
+        let current = self.read();
+        let value = current.unwrap_or(0);
+        Ok(if value & self.mask == self.bits {
+            Status::Ok
+        } else {
+            Status::Change {
+                from: current.map(|c| format!("{c:#x}")),
+                to: format!("{:#x}", (value & !self.mask) | self.bits),
+            }
+        })
+    }
+
+    fn apply(&self, _ctx: &mut Context) -> Result<()> {
+        let key = self
+            .hive
+            .key()
+            .create(&self.path)
+            .with_context(|| format!("could not open {}\\{}", self.hive.short(), self.path))?;
+        let value = self.read().unwrap_or(0);
+        key.set_u32(&self.name, (value & !self.mask) | self.bits)?;
+        Ok(())
+    }
+
+    fn effects(&self) -> Vec<Effect> {
+        self.effects.clone()
+    }
+
+    fn needs_admin(&self) -> bool {
+        self.hive.needs_admin(&self.path)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn user_policy_keys_need_admin() {
+        let user = Hive::CurrentUser;
+        assert!(user.needs_admin(r"Software\Policies\Microsoft\Windows\Explorer"));
+        assert!(user.needs_admin(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer"));
+        assert!(user.needs_admin(r"Software\Policies"));
+        assert!(!user.needs_admin(r"Software\PoliciesAndMore"));
+        assert!(!user.needs_admin(r"Software\Microsoft\Windows\CurrentVersion\Explorer"));
+        assert!(Hive::LocalMachine.needs_admin(r"SOFTWARE\Microsoft"));
+    }
 
     #[test]
     fn parses_hives() {
@@ -137,6 +358,10 @@ mod tests {
             Hive::LocalMachine
         );
         assert_eq!(parse_path(r"HKCU:\Software\X").unwrap().1, r"Software\X");
+        assert_eq!(
+            parse_path(r"HKU\.DEFAULT\Control Panel").unwrap(),
+            (Hive::Users, r".DEFAULT\Control Panel".to_string())
+        );
         assert!(parse_path(r"HKCR\foo").is_err());
         assert!(parse_path("HKCU").is_err());
     }

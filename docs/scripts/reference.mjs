@@ -2,8 +2,8 @@
 // (option names, types and descriptions, from the Rust doc comments) and
 // examples/vindu.yaml (example values and the `default:` comments).
 //
-// Writes src/content/docs/reference/settings/<area>.md and
-// src/content/docs/reference/wsl.mdx. Both are gitignored; `npm run dev` and
+// Writes src/content/docs/reference/settings/<area>.md,
+// src/content/docs/reference/tweaks.mdx and src/content/docs/reference/wsl.mdx. Both are gitignored; `npm run dev` and
 // `npm run build` run this first.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -204,6 +204,19 @@ for (const [area, prop] of areas) {
   );
 }
 
+// Tweaks.
+const tweaksBody = [
+  `${inline(schema.properties.tweaks.description)} Every tweak is optional: leave out what you don't want Vindu to manage.`,
+  "Tweaks made of policies go back to the Windows default by deleting the policy, not by writing the opposite value. Several only take effect after Windows restarts; `vindu apply` says so when one changed.",
+  `\`\`\`yaml\n${exampleBlock(["tweaks"])}\n\`\`\``,
+  "## Options",
+  options(defs.Tweaks, ["tweaks"]),
+];
+write(
+  new URL("tweaks.mdx", out),
+  page({ title: "Tweaks", description: "The tweaks section: policies, boot and hardware behavior, classic menus.", body: tweaksBody.join("\n\n") }),
+);
+
 // WSL.
 const wsl = deref(nonNull(schema.properties.wsl));
 const distroExample = exampleNode(["wsl", "distros"])?.items?.find((p) => isMap(p.value));
@@ -229,4 +242,4 @@ write(
   page({ title: "WSL", description: "The wsl section: distros, wsl.conf, apt packages, scripts and .wslconfig.", body: wslBody.join("\n\n") }),
 );
 
-console.log(`reference: ${areas.length} settings pages and wsl.mdx`);
+console.log(`reference: ${areas.length} settings pages, tweaks.mdx and wsl.mdx`);

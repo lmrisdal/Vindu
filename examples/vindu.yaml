@@ -60,7 +60,7 @@ settings:
     showWebsites: true # default: true
     showAccountNotifications: true # default: true
   search:
-    showWebResults: true # default: true
+    showWebResults: true # false sets a user policy, needs admin; default: true
     showSearchHighlights: true # default: true
     cloudContentMicrosoftAccount: true # default: true
     cloudContentWorkAccount: true # default: true
@@ -162,6 +162,7 @@ settings:
     improveInkingAndTyping: false # default: chosen during Windows setup
     enableTailoredExperiences: false # default: chosen during Windows setup
     sendOptionalDiagnosticData: false # HKLM, needs admin; default: chosen during Windows setup
+    enableLocationServices: true # HKLM, needs admin; default: true
     storeActivityHistory: false # HKLM policy, needs admin; default: not set (Settings decides)
   system:
     enableClipboardHistory: false # default: false
@@ -192,6 +193,50 @@ settings:
     measurementSystem: metric # metric or us; default: from your region format
     decimalSymbol: "," # default: from your region format
     digitGroupingSymbol: " " # thousands separator, 1-3 characters; default: from your region format
+
+# Changes without a page in Settings: policies, boot and hardware behavior.
+# Most are machine-wide (HKLM) and need admin. Values shown are the defaults.
+tweaks:
+  # Start, Settings and taskbar
+  classicContextMenu: false # Windows 10 style right-click menu; default: false
+  classicStartMenu: false # Start from before the 2025 redesign; needs a restart; default: false
+  showStartRecommendedSection: true # false also marks the PC as an education environment; default: true
+  showSettingsHome: true # the Home page in Settings; default: true
+  enableNotificationCenter: true # notifications and calendar flyout; default: true
+  # Sign-in and startup
+  enableLockScreen: true # false is honored on Enterprise and Education; default: true
+  blurLogonBackground: true # default: true
+  showDetailedLogonStatus: false # default: false
+  numLockOnStartup: false # default: false
+  showBsodDetails: false # stop code parameters instead of a sad face; default: false
+  # Power and hardware
+  enableHibernation: true # via powercfg; also Fast startup; default: true on most PCs
+  enableModernStandby: true # false uses S3 sleep where the firmware has it; default: true
+  enableNetworkInStandby: true # in Modern Standby; default: true
+  hardwareClockUtc: false # for dual booting Linux; default: false
+  enableSvchostSplitting: true # false saves some memory; default: true
+  multiplaneOverlay: enabled # enabled, disabled or fullyDisabled; default: enabled
+  # Network
+  ipv6: enabled # enabled, preferIpv4 or disabled; default: enabled
+  enableIpv6Tunnels: true # Teredo, 6to4 and ISATAP; default: true
+  enableDeliveryOptimization: true # share updates with other PCs; default: true
+  warnOnRdpFiles: true # the 2025 warning when opening .rdp files; default: true
+  # AI features
+  enableRecall: true # Copilot+ PCs; default: true
+  enableClickToDo: true # Copilot+ PCs; default: true
+  enableNotepadAi: true # default: true
+  enablePaintAi: true # default: true
+  # Other
+  enableConsumerFeatures: true # suggested apps; false is honored on Enterprise and Education; default: true
+  downloadDeviceApps: true # manufacturer apps for devices, like Razer Synapse; default: true
+  enableWpbt: true # programs from the PC firmware; default: true
+  useNewOutlook: false # Microsoft 365 Outlook; default: chosen by Office
+
+# Startup type of Windows services, keyed by service name: automatic,
+# automaticDelayed, manual or disabled (also stops it). Needs admin.
+services:
+  DiagTrack: disabled # Connected User Experiences and Telemetry
+  MapsBroker: manual # Downloaded Maps Manager
 
 # Escape hatch for anything without an option in `settings`, keyed by key
 # path, then value name. A number is written as REG_DWORD, text as REG_SZ.

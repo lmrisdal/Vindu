@@ -7,7 +7,9 @@ mod elevate;
 mod modules;
 mod registry;
 mod resource;
+mod services;
 mod settings;
+mod tweaks;
 mod winget;
 mod wsl;
 

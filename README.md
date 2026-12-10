@@ -31,6 +31,11 @@ and `region`. A few options write to `HKLM` and need admin rights; their
 descriptions say so, and `vindu apply` asks to run as administrator when one
 of them needs changing.
 
+`tweaks` covers changes without a Settings page: policies, the classic
+right-click and Start menus, hibernation, IPv6, AI features (Recall, Click to
+Do, Notepad, Paint) and more. `services` sets the startup type of Windows
+services by name (`DiagTrack: disabled`).
+
 `wsl` installs Windows Subsystem for Linux and the distros you list, sets the
 default distro, and manages `%USERPROFILE%\.wslconfig` (memory, processors,
 networking mode and the other options in the WSL Settings app). Installing WSL
@@ -129,7 +134,9 @@ scripts/build-installer.sh     # -> dist/vindu-setup-<version>.exe
 | `src/settings/` | One file per `settings` area: its options and how they map to resources |
 | `src/modules.rs` | Turns the config into resources |
 | `src/resource.rs` | The `Resource` trait: `check` and `apply` |
-| `src/registry.rs` | Registry value resource |
+| `src/tweaks.rs` | `tweaks`: options without a Settings page, and how they map to resources |
+| `src/services.rs` | Service startup type resource |
+| `src/registry.rs` | Registry resources: a value, a value or key that must not exist, some bits of a DWORD |
 | `src/winget.rs` | winget package resource (one `winget export` to check all) |
 | `src/wsl/` | WSL: installing WSL and distros, `.wslconfig`, and the user, `wsl.conf`, apt packages and scripts inside each distro |
 | `src/effects.rs` | Things to run once after applying (mouse refresh, Explorer restart) |
@@ -138,8 +145,7 @@ scripts/build-installer.sh     # -> dist/vindu-setup-<version>.exe
 
 - `prune`: remove things that were dropped from the config (needs a state file)
 - `update`: upgrade managed packages
-- More modules: files and symlinks, optional features, services, removing
-  built-in apps
-- Settings that need a registry key or value deleted (classic context menu,
-  feedback frequency) or binary values (Do not disturb, Start folders)
+- More modules: files and symlinks, optional features, removing built-in apps
+- Settings that need binary registry values (Do not disturb, Start folders,
+  visual effects)
 - Elevation for `HKLM` settings

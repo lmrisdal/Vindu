@@ -13,7 +13,8 @@ pub struct Search {
     /// Show web (Bing) results and suggestions when searching from Start or
     /// the taskbar. Turning this off also sets the per-user policy
     /// `DisableSearchBoxSuggestions`, which also turns off recent search
-    /// suggestions in the File Explorer search box.
+    /// suggestions in the File Explorer search box. Users can't write their
+    /// own policies, so this needs admin.
     pub show_web_results: Option<bool>,
     /// Show search highlights (trending searches and daily content) in Search.
     pub show_search_highlights: Option<bool>,

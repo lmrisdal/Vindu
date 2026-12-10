@@ -31,7 +31,7 @@ use serde::Deserialize;
 use serde_norway::{Mapping, Value};
 
 use crate::config::RegistryData;
-use crate::registry::RegistryValue;
+use crate::registry::{RegistryAbsent, RegistryBits, RegistryValue};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     SPIF_SENDCHANGE, SPIF_UPDATEINIFILE, SystemParametersInfoW,
 };
@@ -91,6 +91,7 @@ pub fn resources(settings: &Settings, out: &mut Resources) -> Result<()> {
     let Value::Mapping(areas) = &settings.yaml else {
         return Ok(());
     };
+    let schema = schema();
     for (area, options) in areas {
         let (Some(area), Value::Mapping(options)) = (area.as_str(), options) else {
             continue;
@@ -102,16 +103,23 @@ pub fn resources(settings: &Settings, out: &mut Resources) -> Result<()> {
             if value.is_null() {
                 continue;
             }
-            let inner = option_resources(area, option, value)?;
-            out.push(Box::new(Setting {
-                area: area.to_string(),
-                option: option.to_string(),
-                value: value.clone(),
-                inner,
-            }));
+            let candidates = option_values(schema, &schema["properties"][area], option);
+            let (area, option) = (area.to_string(), option.to_string());
+            out.push(Box::new(Setting::new(
+                format!("settings.{area}.{option}"),
+                value.clone(),
+                candidates,
+                Box::new(move |value| option_resources(&area, &option, value)),
+            )?));
         }
     }
     Ok(())
+}
+
+/// The JSON schema of the `settings` section.
+fn schema() -> &'static serde_json::Value {
+    static SCHEMA: OnceLock<serde_json::Value> = OnceLock::new();
+    SCHEMA.get_or_init(|| schemars::schema_for!(Settings).to_value())
 }
 
 /// The resources for `settings.<area>.<option>: <value>` on its own.
@@ -155,16 +163,34 @@ fn area_resources(settings: &Settings, out: &mut Resources) -> Result<()> {
     Ok(())
 }
 
-/// One option, e.g. `settings.explorer.showHidden: true`, and the resources
-/// it is made of. The plan shows the option instead of its registry values.
-struct Setting {
-    area: String,
-    option: String,
+/// Builds an option's resources for a given value.
+pub type Build = Box<dyn Fn(&Value) -> Result<Resources>>;
+
+/// One option, e.g. `settings.explorer.showHidden: true` or
+/// `tweaks.classicContextMenu: true`, and the resources it is made of. The
+/// plan shows the option instead of its registry values.
+pub struct Setting {
+    label: String,
     value: Value,
+    /// Other values the option can take, to name the current one.
+    candidates: Vec<Value>,
+    /// The resources for the option set to a given value.
+    build: Build,
     inner: Resources,
 }
 
 impl Setting {
+    pub fn new(label: String, value: Value, candidates: Vec<Value>, build: Build) -> Result<Self> {
+        let inner = build(&value)?;
+        Ok(Self {
+            label,
+            value,
+            candidates,
+            build,
+            inner,
+        })
+    }
+
     /// Whether every inner resource already matches. Also returns what the
     /// ones that don't currently hold, as their own `check` shows it.
     fn matches(resources: &Resources, ctx: &mut Context) -> Result<(bool, Vec<String>)> {
@@ -185,7 +211,7 @@ impl Setting {
     /// The option's current value: the first other value the option can take
     /// whose resources all match the machine, if any.
     fn current(&self, raw: &[String], ctx: &mut Context) -> Option<Value> {
-        let mut candidates = schema_values(&self.area, &self.option);
+        let mut candidates = self.candidates.clone();
         for text in raw {
             let text = text
                 .strip_prefix('"')
@@ -200,7 +226,7 @@ impl Setting {
             .into_iter()
             .filter(|c| *c != self.value)
             .find(|candidate| {
-                option_resources(&self.area, &self.option, candidate)
+                (self.build)(candidate)
                     .and_then(|resources| Self::matches(&resources, ctx))
                     .is_ok_and(|(ok, _)| ok)
             })
@@ -209,7 +235,7 @@ impl Setting {
 
 impl Resource for Setting {
     fn label(&self) -> String {
-        format!("settings.{}.{}", self.area, self.option)
+        self.label.clone()
     }
 
     fn check(&self, ctx: &mut Context) -> Result<Status> {
@@ -253,15 +279,18 @@ fn show(value: &Value) -> String {
     }
 }
 
-/// The values `settings.<area>.<option>` can take, when there are only a
-/// few: `true`/`false` and enum names, from the JSON schema.
-fn schema_values(area: &str, option: &str) -> Vec<Value> {
-    static SCHEMA: OnceLock<serde_json::Value> = OnceLock::new();
-    let schema = SCHEMA.get_or_init(|| schemars::schema_for!(Settings).to_value());
+/// The values an option can take, when there are only a few: `true`/`false`
+/// and enum names. `container` is the schema of the struct the option is in
+/// (or a `$ref` to it), within the whole `schema`.
+pub fn option_values(
+    schema: &serde_json::Value,
+    container: &serde_json::Value,
+    option: &str,
+) -> Vec<Value> {
     let defs = &schema["$defs"];
     let mut out = Vec::new();
-    if let Some(area) = find_property(defs, &schema["properties"][area]) {
-        collect_values(defs, &area["properties"][option], &mut out);
+    if let Some(container) = find_property(defs, container) {
+        collect_values(defs, &container["properties"][option], &mut out);
     }
     out.into_iter()
         .filter_map(|v| serde_norway::to_value(v).ok())
@@ -344,6 +373,49 @@ pub fn string(
         RegistryData::String(value.to_string()),
         effects,
     )
+}
+
+/// Adds a REG_QWORD value with the given effects.
+pub fn qword(
+    out: &mut Resources,
+    key: &str,
+    name: &str,
+    value: u64,
+    effects: &[Effect],
+) -> Result<()> {
+    push(out, key, name, RegistryData::Qword(value), effects)
+}
+
+/// Adds a registry value that should not exist, e.g. a policy turned off so
+/// Windows goes back to its default.
+pub fn absent(out: &mut Resources, key: &str, name: &str, effects: &[Effect]) -> Result<()> {
+    let mut resource = RegistryAbsent::value(key, name)?;
+    resource.effects = effects.to_vec();
+    out.push(Box::new(resource));
+    Ok(())
+}
+
+/// Adds a registry key that should not exist, with everything in it.
+pub fn absent_key(out: &mut Resources, key: &str, effects: &[Effect]) -> Result<()> {
+    let mut resource = RegistryAbsent::key(key)?;
+    resource.effects = effects.to_vec();
+    out.push(Box::new(resource));
+    Ok(())
+}
+
+/// Adds the bits of a REG_DWORD selected by `mask`, leaving the others alone.
+pub fn bits(
+    out: &mut Resources,
+    key: &str,
+    name: &str,
+    mask: u32,
+    value: u32,
+    effects: &[Effect],
+) -> Result<()> {
+    let mut resource = RegistryBits::new(key, name, mask, value)?;
+    resource.effects = effects.to_vec();
+    out.push(Box::new(resource));
+    Ok(())
 }
 
 fn push(
@@ -449,8 +521,11 @@ mod tests {
 
     #[test]
     fn lists_option_values() {
-        let values = |area, option| -> Vec<String> {
-            schema_values(area, option).iter().map(show).collect()
+        let values = |area: &str, option| -> Vec<String> {
+            option_values(schema(), &schema()["properties"][area], option)
+                .iter()
+                .map(show)
+                .collect()
         };
         assert_eq!(values("explorer", "showHidden"), ["true", "false"]);
         assert_eq!(values("explorer", "launchTo"), ["home", "thisPc"]);

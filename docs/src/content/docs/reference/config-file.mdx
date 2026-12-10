@@ -3,18 +3,20 @@ title: Config File
 description: The top-level sections of vindu.yaml.
 ---
 
-A config file has five top-level sections, all optional:
+A config file has seven top-level sections, all optional:
 
 ```yaml
 imports: [] # other config files to merge in
 packages: {} # apps to install with winget
 settings: {} # Windows settings
+tweaks: {} # changes without a page in Settings
+services: {} # startup type of Windows services
 registry: {} # raw registry values
 wsl: {} # Windows Subsystem for Linux
 ```
 
 Unknown keys anywhere in the file are an error, so typos are caught before anything changes.
-Collections of named things (packages, registry keys, distros, scripts) are maps keyed by name,
+Collections of named things (packages, services, registry keys, distros, scripts) are maps keyed by name,
 which lets several files add to them; see [Splitting the Config](/vindu/guides/splitting-config/).
 
 For editor autocomplete and validation, put this on the first line:
@@ -82,13 +84,44 @@ Settings app. Every option is optional: leave out what you don't want Vindu to m
 | [`accessibility`](/vindu/reference/settings/accessibility/)  | Visual effects, text size, Sticky/Filter/Toggle keys              |
 | [`multitasking`](/vindu/reference/settings/multitasking/)    | Snap windows, Alt+Tab, title bar shake                            |
 | [`notifications`](/vindu/reference/settings/notifications/)  | Notifications, lock screen, tips                                  |
-| [`privacy`](/vindu/reference/settings/privacy/)              | Advertising ID, diagnostics, activity history                     |
+| [`privacy`](/vindu/reference/settings/privacy/)              | Advertising ID, diagnostics, location, activity history           |
 | [`system`](/vindu/reference/settings/system/)                | Clipboard, Storage Sense, nearby sharing, developer settings      |
 | [`gaming`](/vindu/reference/settings/gaming/)                | Game Bar, Game Mode, captures                                     |
 | [`region`](/vindu/reference/settings/region/)                | Date and time formats, first day of week, number formats          |
 
 Most settings change the current user only. A few are machine-wide (they write to `HKLM`) and need
 Vindu to run as administrator; their descriptions say so.
+
+## `tweaks`
+
+Changes without a page in the Settings app: policies, boot and hardware behavior, the classic
+right-click menu, AI features and more. Each tweak is one option, shown in the plan by its own
+name. Most are machine-wide and need Vindu to run as administrator. See the
+[Tweaks reference](/vindu/reference/tweaks/) for every option.
+
+```yaml
+tweaks:
+  classicContextMenu: true
+  enableHibernation: false
+  hardwareClockUtc: true
+  enableRecall: false
+```
+
+## `services`
+
+The startup type of Windows services, keyed by service name (the **Name** column of
+`sc query`, or "Service name" in the Services console). Needs Vindu to run as administrator.
+
+- **Type:** map of service name → `automatic`, `automaticDelayed`, `manual` or `disabled`
+
+```yaml
+services:
+  DiagTrack: disabled # Connected User Experiences and Telemetry
+  MapsBroker: manual # Downloaded Maps Manager
+  WSearch: automaticDelayed # Windows Search
+```
+
+`disabled` also stops the service if it is running. A service that isn't installed is an error.
 
 ## `registry`
 
@@ -105,11 +138,13 @@ registry:
     SomeFlag: 1 # REG_DWORD
 ```
 
-- Key paths start with `HKCU` or `HKLM` (also spelled `HKEY_CURRENT_USER` and
-  `HKEY_LOCAL_MACHINE`). Missing keys are created.
+- Key paths start with `HKCU`, `HKLM` or `HKU` (also spelled `HKEY_CURRENT_USER`,
+  `HKEY_LOCAL_MACHINE` and `HKEY_USERS`). Missing keys are created.
 - A number is written as `REG_DWORD` and text as `REG_SZ`. Quote numbers that Windows stores as
   text, like `MenuShowDelay` above.
-- `HKLM` values need Vindu to run as administrator.
+- `HKLM` and `HKU` values need Vindu to run as administrator, and so do the user's policy keys
+  (`HKCU\Software\Policies` and `HKCU\Software\Microsoft\Windows\CurrentVersion\Policies`),
+  which users can read but not change.
 
 Prefer an option under `settings` when there is one: it also refreshes Windows so the change shows
 up, and the plan names the option instead of the registry value.

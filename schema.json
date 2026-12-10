@@ -19,7 +19,7 @@
       }
     },
     "registry": {
-      "description": "Raw registry values, for anything without an option in `settings`.\nKeyed by key path (`HKCU\\...` or `HKLM\\...`), then by value name.\nA number is written as REG_DWORD, text as REG_SZ.",
+      "description": "Raw registry values, for anything without an option in `settings`.\nKeyed by key path (`HKCU\\...`, `HKLM\\...` or `HKU\\...`), then by\nvalue name.\nA number is written as REG_DWORD, text as REG_SZ.",
       "type": "object",
       "additionalProperties": {
         "type": "object",
@@ -28,9 +28,20 @@
         }
       }
     },
+    "services": {
+      "description": "Windows services, keyed by service name (as `sc query` shows it, e.g.\n`DiagTrack`), with the startup type to set. Needs admin.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/StartupType"
+      }
+    },
     "settings": {
       "description": "Windows settings.",
       "$ref": "#/$defs/Settings"
+    },
+    "tweaks": {
+      "description": "Tweaks without a page in Settings: policies, boot and hardware\nbehavior, classic menus. Most are machine-wide and need admin.",
+      "$ref": "#/$defs/Tweaks"
     },
     "wsl": {
       "description": "Windows Subsystem for Linux: installs WSL, its distros, and its\nsettings.",
@@ -725,6 +736,25 @@
       "description": "`true` to install.",
       "const": true
     },
+    "Ipv6": {
+      "oneOf": [
+        {
+          "description": "IPv6 on, and preferred over IPv4 (the Windows default).",
+          "type": "string",
+          "const": "enabled"
+        },
+        {
+          "description": "IPv6 on, but IPv4 used first where both work.",
+          "type": "string",
+          "const": "preferIpv4"
+        },
+        {
+          "description": "IPv6 off, except on the loopback adapter.",
+          "type": "string",
+          "const": "disabled"
+        }
+      ]
+    },
     "Keyboard": {
       "type": "object",
       "properties": {
@@ -951,6 +981,25 @@
         }
       },
       "additionalProperties": false
+    },
+    "MultiplaneOverlay": {
+      "oneOf": [
+        {
+          "description": "Windows decides (the default).",
+          "type": "string",
+          "const": "enabled"
+        },
+        {
+          "description": "Off through the DWM test mode, the gentler way.",
+          "type": "string",
+          "const": "disabled"
+        },
+        {
+          "description": "Off through the DWM test mode and the graphics driver.",
+          "type": "string",
+          "const": "fullyDisabled"
+        }
+      ]
     },
     "Multitasking": {
       "type": "object",
@@ -1262,6 +1311,13 @@
             "null"
           ]
         },
+        "enableLocationServices": {
+          "description": "Location: \"Location services\", for every user of this PC.\nMachine-wide (HKLM): needs vindu to run as administrator.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "enableOnlineSpeechRecognition": {
           "description": "Speech: \"Online speech recognition\".",
           "type": [
@@ -1485,7 +1541,7 @@
           ]
         },
         "showWebResults": {
-          "description": "Show web (Bing) results and suggestions when searching from Start or\nthe taskbar. Turning this off also sets the per-user policy\n`DisableSearchBoxSuggestions`, which also turns off recent search\nsuggestions in the File Explorer search box.",
+          "description": "Show web (Bing) results and suggestions when searching from Start or\nthe taskbar. Turning this off also sets the per-user policy\n`DisableSearchBoxSuggestions`, which also turns off recent search\nsuggestions in the File Explorer search box. Users can't write their\nown policies, so this needs admin.",
           "type": [
             "boolean",
             "null"
@@ -1781,6 +1837,31 @@
       },
       "additionalProperties": false
     },
+    "StartupType": {
+      "description": "How a service starts, as the Services console shows it.",
+      "oneOf": [
+        {
+          "description": "Starts with Windows.",
+          "type": "string",
+          "const": "automatic"
+        },
+        {
+          "description": "Starts shortly after Windows has started (\"Automatic (Delayed Start)\").",
+          "type": "string",
+          "const": "automaticDelayed"
+        },
+        {
+          "description": "Starts when something needs it.",
+          "type": "string",
+          "const": "manual"
+        },
+        {
+          "description": "Never starts. A running service is also stopped.",
+          "type": "string",
+          "const": "disabled"
+        }
+      ]
+    },
     "StorageSenseCadence": {
       "oneOf": [
         {
@@ -2059,6 +2140,216 @@
         },
         "showWidgets": {
           "description": "Show the Widgets button. Some Windows builds block other programs from\nchanging this value; if apply fails, change it in Settings once.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Tweaks": {
+      "type": "object",
+      "properties": {
+        "blurLogonBackground": {
+          "description": "The blurred (acrylic) background of the sign-in screen. Machine-wide:\nneeds admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "classicContextMenu": {
+          "description": "The Windows 10 style right-click menu in Explorer, with every entry\nshown instead of behind \"Show more options\". Restarts Explorer to\ntake effect (with `apply --restart-explorer`).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "classicStartMenu": {
+          "description": "The Start menu layout from before the 2025 redesign, through a\nWindows feature override. A later Windows update may ignore it.\nMachine-wide: needs admin. Takes effect after a restart.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "downloadDeviceApps": {
+          "description": "Downloading the manufacturer's apps and custom icons for devices\n(System Properties > Hardware > Device Installation Settings), and\nrunning the installers some devices come with, such as Razer\nSynapse. Machine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableClickToDo": {
+          "description": "Click to Do: actions on what's on screen, on Copilot+ PCs.\nMachine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableConsumerFeatures": {
+          "description": "Windows consumer features: apps and links Windows installs or pins\nfor you, such as suggested Store apps. `false` sets a policy that\nWindows honors on the Enterprise and Education editions.\nMachine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableDeliveryOptimization": {
+          "description": "Delivery Optimization: sharing Windows and Store updates with other\nPCs. `false` sets a policy that downloads updates from Microsoft\nonly. Machine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableHibernation": {
+          "description": "Hibernation, and with it the hibernation file and Fast startup. Set\nwith `powercfg /hibernate`. Needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableIpv6Tunnels": {
+          "description": "IPv6 tunnel adapters (Teredo, 6to4 and ISATAP). Can't be `true` with\n`ipv6: disabled`. Machine-wide: needs admin. Takes effect after a\nrestart.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableLockScreen": {
+          "description": "The lock screen before the sign-in screen. `false` sets a policy that\nWindows honors on the Enterprise and Education editions.\nMachine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableModernStandby": {
+          "description": "Modern Standby (S0 low power idle). `false` makes Windows use S3\nsleep instead, on PCs whose firmware supports it. Machine-wide:\nneeds admin. Takes effect after a restart.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableNetworkInStandby": {
+          "description": "Network connectivity in Modern Standby, on battery and plugged in.\nSet as a power policy. Machine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableNotepadAi": {
+          "description": "AI features in Notepad (Rewrite, Summarize). Machine-wide: needs\nadmin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableNotificationCenter": {
+          "description": "The notification center and calendar flyout from the taskbar clock.\n`false` sets a policy that removes them. Needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enablePaintAi": {
+          "description": "AI features in Paint (Cocreator, Generative fill, Image creator).\nMachine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableRecall": {
+          "description": "Recall: saving snapshots of the screen, on Copilot+ PCs. `false` sets\npolicies that turn off snapshots and remove Recall. Machine-wide:\nneeds admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableSvchostSplitting": {
+          "description": "Running services in separate svchost.exe processes. `false` groups\nthem into fewer processes, which saves some memory on PCs with\nlittle of it, and can break some Xbox services. Machine-wide: needs\nadmin. Takes effect after a restart.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableWpbt": {
+          "description": "Running programs the PC firmware provides through the Windows\nPlatform Binary Table, such as vendor update tools. Machine-wide:\nneeds admin. Takes effect after a restart.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hardwareClockUtc": {
+          "description": "The hardware clock in UTC instead of local time, as Linux expects\nwhen dual booting. Machine-wide: needs admin. Takes effect after a\nrestart.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "ipv6": {
+          "description": "IPv6 on every network adapter. Machine-wide: needs admin. Takes\neffect after a restart.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ipv6"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "multiplaneOverlay": {
+          "description": "Multiplane overlay in the display driver. Turning it off can fix\nflicker and stutter with some graphics cards. Machine-wide: needs\nadmin. Takes effect after a restart.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MultiplaneOverlay"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "numLockOnStartup": {
+          "description": "Num Lock on at startup, on the sign-in screen (needs admin) and for\nthis user.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showBsodDetails": {
+          "description": "The stop code parameters on the blue screen, instead of a sad face\nand a QR code. Machine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showDetailedLogonStatus": {
+          "description": "Detailed status messages while signing in and out (\"Applying user\nsettings\", ...). Machine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showSettingsHome": {
+          "description": "The Home page in the Settings app. Edits the user's Settings page\nvisibility policy, keeping any other pages listed there. Needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showStartRecommendedSection": {
+          "description": "The \"Recommended\" section in Start. Hiding it uses a policy Windows\nonly honors in education environments, so it also marks the PC as\none, which turns off Windows Spotlight on the lock screen.\nMachine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "useNewOutlook": {
+          "description": "The new Outlook instead of classic Outlook (Microsoft 365). `false`\nalso hides the \"Try the new Outlook\" toggle and turns off automatic\nmigration with a policy, which needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "warnOnRdpFiles": {
+          "description": "The warning about the connections a Remote Desktop (.rdp) file asks\nfor, added in 2025. `false` goes back to the earlier, shorter\nwarning. Needs admin.",
           "type": [
             "boolean",
             "null"
