@@ -402,6 +402,10 @@ impl Resource for ScriptRun {
         })
     }
 
+    fn shows_output(&self) -> bool {
+        true
+    }
+
     fn apply(&self, ctx: &mut Context) -> Result<()> {
         prepare(ctx, &self.distro)?;
         let content = self.content()?;

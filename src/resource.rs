@@ -144,6 +144,11 @@ pub trait Resource {
     fn needs_admin(&self) -> bool {
         false
     }
+    /// Whether `apply` shows a command's output in the terminal, so no
+    /// spinner is drawn over it.
+    fn shows_output(&self) -> bool {
+        false
+    }
     /// The package this resource installs or uninstalls, if any.
     fn tracked(&self) -> Option<Tracked> {
         None

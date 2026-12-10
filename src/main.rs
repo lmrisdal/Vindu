@@ -7,6 +7,7 @@ mod elevate;
 mod modules;
 mod packages;
 mod programs;
+mod progress;
 mod registry;
 mod resource;
 mod services;
@@ -250,7 +251,7 @@ fn execute(
         } else {
             ""
         };
-        let line = match resource.check(&mut ctx) {
+        let line = match progress::spin(&format!("checking {label}"), || resource.check(&mut ctx)) {
             Ok(Status::Ok) => {
                 ok += 1;
                 // Already gone, e.g. uninstalled by hand.
@@ -292,7 +293,12 @@ fn execute(
             changed += 1;
             continue;
         }
-        match resource.apply(&mut ctx) {
+        let result = if resource.shows_output() {
+            resource.apply(&mut ctx)
+        } else {
+            progress::spin("working", || resource.apply(&mut ctx))
+        };
+        match result {
             Ok(()) => {
                 changed += 1;
                 match resource.tracked() {

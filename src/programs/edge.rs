@@ -108,6 +108,10 @@ impl Resource for RemoveEdge {
         Ok(())
     }
 
+    fn shows_output(&self) -> bool {
+        true
+    }
+
     fn needs_admin(&self) -> bool {
         true
     }

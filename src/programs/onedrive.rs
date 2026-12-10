@@ -117,6 +117,10 @@ impl Resource for RemoveOnedrive {
         Ok(())
     }
 
+    fn shows_output(&self) -> bool {
+        true
+    }
+
     fn needs_admin(&self) -> bool {
         uninstall_command().is_some_and(|(_, all_users)| all_users)
     }
