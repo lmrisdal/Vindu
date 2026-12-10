@@ -16,70 +16,70 @@ packages:
 # option is optional; leave out what you don't want vindu to manage.
 settings:
   personalization:
-    windowsMode: dark # light or dark; default: light
-    appMode: dark # light or dark; default: light
+    windowsMode: light # light or dark; default: light
+    appMode: light # light or dark; default: light
     transparencyEffects: true # default: true
     accentColor: "#0078D4" # "#RRGGBB" or automatic (from the wallpaper); default: "#0078D4"
     showAccentColorOnStartAndTaskbar: false # needs windowsMode: dark; default: false
     showAccentColorOnTitleBars: false # default: false
     wallpaper: C:\Windows\Web\Wallpaper\Windows\img0.jpg # full path; default: this file
     wallpaperFit: fill # fill, fit, stretch, tile, center or span; default: fill
-    showLockScreenTips: false # default: true
+    showLockScreenTips: true # default: true
   desktop:
     showIcons: true # default: true
-    showComputer: true # "This PC"; default: false
+    showComputer: false # "This PC"; default: false
     showUserFiles: false # default: false
     showNetwork: false # default: false
     showRecycleBin: true # default: true
     showControlPanel: false # default: false
     showWindowsVersion: false # edition/build in the desktop corner; default: false
   taskbar:
-    alignment: left # left or center; default: center
-    search: hidden # hidden, icon, iconAndLabel or box; default: box
-    showTaskView: false # default: true
-    showWidgets: false # default: true
-    showCopilot: false # only on builds with the button; default: true
+    alignment: center # left or center; default: center
+    search: box # hidden, icon, iconAndLabel or box; default: box
+    showTaskView: true # default: true
+    showWidgets: true # default: true
+    showCopilot: true # only on builds with the button; default: true
     combineButtons: always # always, whenFull or never; default: always
-    combineButtonsOtherTaskbars: whenFull # same choices; default: always
-    showOnAllDisplays: true # default: false
-    showAppsOn: whereOpen # allTaskbars, mainAndWhereOpen or whereOpen; default: allTaskbars
+    combineButtonsOtherTaskbars: always # same choices; default: always
+    showOnAllDisplays: false # default: false
+    showAppsOn: allTaskbars # allTaskbars, mainAndWhereOpen or whereOpen; default: allTaskbars
     autoHide: false # default: false
-    showSecondsInClock: true # default: false
-    showEndTask: true # default: false
+    showSecondsInClock: false # default: false
+    showEndTask: false # default: false
     showBadges: true # default: true
     showFlashing: true # default: true
     shareAnyWindow: false # default: false
     showDesktopFromCorner: true # default: true
-    showRecentSearchesOnHover: false # default: true
+    showRecentSearchesOnHover: true # default: true
   start:
-    layout: morePins # default, morePins or moreRecommendations; default: default
-    showRecentlyAddedApps: false # default: true
-    showMostUsedApps: false # default: true
-    showRecommendedFiles: false # also recent files in Explorer and Jump Lists; default: true
-    showRecommendations: false # default: true
-    showWebsites: false # default: true
-    showAccountNotifications: false # default: true
+    layout: default # default, morePins or moreRecommendations; default: default
+    showRecentlyAddedApps: true # default: true
+    showMostUsedApps: true # default: true
+    showRecommendedFiles: true # also recent files in Explorer and Jump Lists; default: true
+    showRecommendations: true # default: true
+    showWebsites: true # default: true
+    showAccountNotifications: true # default: true
   search:
-    showWebResults: false # default: true
-    showSearchHighlights: false # default: true
-    cloudContentMicrosoftAccount: false # default: true
-    cloudContentWorkAccount: false # default: true
-    enableSearchHistory: false # default: true
+    showWebResults: true # default: true
+    showSearchHighlights: true # default: true
+    cloudContentMicrosoftAccount: true # default: true
+    cloudContentWorkAccount: true # default: true
+    enableSearchHistory: true # default: true
     safeSearch: moderate # off, moderate or strict; default: moderate
   explorer:
-    showFileExtensions: true # default: false
-    showHidden: true # default: false
+    showFileExtensions: false # default: false
+    showHidden: false # default: false
     showProtectedSystemFiles: false # default: false
-    launchTo: thisPc # home or thisPc; default: home
-    compactView: true # default: false
+    launchTo: home # home or thisPc; default: home
+    compactView: false # default: false
     showCheckBoxes: false # default: false
-    showFullPathInTitleBar: true # default: false
+    showFullPathInTitleBar: false # default: false
     showStatusBar: true # default: true
     showPreviewHandlers: true # default: true
-    showSyncProviderNotifications: false # default: true
+    showSyncProviderNotifications: true # default: true
     driveLetters: afterName # afterName, beforeName, networkBeforeName or hidden; default: afterName
     showEmptyDrives: false # default: false
-    showFolderMergeConflicts: true # default: false
+    showFolderMergeConflicts: false # default: false
     separateProcess: false # launch folder windows in a separate process; default: false
     restorePreviousFolders: false # reopen folder windows at sign-in; default: false
     showFolderSizeInTips: true # default: true
@@ -90,19 +90,19 @@ settings:
     enableSharingWizard: true # default: true
     whenTyping: selectItem # selectItem or searchBox; default: selectItem
     # Home (Quick access)
-    showRecentFiles: false # default: true
-    showFrequentFolders: false # default: true
-    showOfficeFiles: false # default: true
+    showRecentFiles: true # default: true
+    showFrequentFolders: true # default: true
+    showOfficeFiles: true # default: true
     # Navigation pane
     showLibraries: false # default: false
     showNetwork: true # default: true
-    showGallery: false # default: true
+    showGallery: true # default: true
     showHome: true # default: true
-    expandToOpenFolder: true # default: false
+    expandToOpenFolder: false # default: false
     showAllFolders: false # default: false
     showAvailabilityStatus: false # default: false
   mouse:
-    acceleration: false # "Enhance pointer precision"; default: true
+    acceleration: true # "Enhance pointer precision"; default: true
     pointerSpeed: 10 # 1 (slowest) to 20 (fastest); default: 10
     primaryButton: left # left or right; default: left
     linesToScroll: 3 # 1-100, or oneScreen; default: 3
@@ -121,42 +121,42 @@ settings:
     showTextSuggestionsOnPhysicalKeyboard: false # default: false
     printScreenOpensSnippingTool: true # default: true
     inputLanguageHotkey: leftAltShift # leftAltShift, ctrlShift, graveAccent or none; default: leftAltShift
-    keyboardLayoutHotkey: none # same choices, must differ from the above; default: ctrlShift
+    keyboardLayoutHotkey: ctrlShift # same choices, must differ from the above; default: ctrlShift
   accessibility:
     animationEffects: true # default: true
     alwaysShowScrollbars: false # default: false
     dismissNotificationsAfter: 5 # seconds, 5-300; default: 5
     textCursorThickness: 1 # 1-20; default: 1
     textSize: 100 # percent, 100-225; default: 100
-    stickyKeysShortcut: false # "press Shift five times"; default: true
-    filterKeysShortcut: false # hold right Shift for 8 seconds; default: true
-    toggleKeysShortcut: false # hold Num Lock for 5 seconds; default: true
+    stickyKeysShortcut: true # "press Shift five times"; default: true
+    filterKeysShortcut: true # hold right Shift for 8 seconds; default: true
+    toggleKeysShortcut: true # hold Num Lock for 5 seconds; default: true
     underlineAccessKeys: false # default: false
     mouseKeys: false # default: false
-    mouseKeysShortcut: false # left Alt + left Shift + Num Lock; default: true
+    mouseKeysShortcut: true # left Alt + left Shift + Num Lock; default: true
   multitasking:
     snapWindows: true # default: true
     showSnapLayoutsOnMaximizeButton: true # default: true
-    showSnapLayoutsOnDragToTop: false # default: true
+    showSnapLayoutsOnDragToTop: true # default: true
     showWhatToSnapNext: true # default: true
     showSnappedWindowGroups: true # default: true
     resizeAdjacentSnappedWindows: true # default: true
     enableTitleBarWindowShake: false # default: false
-    showTabsFromApps: none # none, mostRecent3, mostRecent5 or mostRecent20; default: mostRecent3
-    taskbarShowsWindowsFrom: allDesktops # onlyThisDesktop or allDesktops; default: onlyThisDesktop
+    showTabsFromApps: mostRecent3 # none, mostRecent3, mostRecent5 or mostRecent20; default: mostRecent3
+    taskbarShowsWindowsFrom: onlyThisDesktop # onlyThisDesktop or allDesktops; default: onlyThisDesktop
     altTabShowsWindowsFrom: onlyThisDesktop # same choices; default: onlyThisDesktop
   notifications:
     enable: true # default: true
-    showOnLockScreen: false # default: true
+    showOnLockScreen: true # default: true
     playSounds: true # default: true
-    showWelcomeExperience: false # default: true
-    suggestFinishingSetup: false # default: true
-    showTips: false # default: true
+    showWelcomeExperience: true # default: true
+    suggestFinishingSetup: true # default: true
+    showTips: true # default: true
   privacy:
     enableAdvertisingId: false # default: chosen during Windows setup
-    shareLanguageListWithWebsites: false # default: true
-    trackAppLaunches: false # default: true
-    showSuggestedContentInSettings: false # default: true
+    shareLanguageListWithWebsites: true # default: true
+    trackAppLaunches: true # default: true
+    showSuggestedContentInSettings: true # default: true
     enableOnlineSpeechRecognition: false # default: chosen during Windows setup
     enableInkingAndTypingPersonalization: false # default: chosen during Windows setup
     improveInkingAndTyping: false # default: chosen during Windows setup
@@ -164,20 +164,20 @@ settings:
     sendOptionalDiagnosticData: false # HKLM, needs admin; default: chosen during Windows setup
     storeActivityHistory: false # HKLM policy, needs admin; default: not set (Settings decides)
   system:
-    enableClipboardHistory: true # default: false
+    enableClipboardHistory: false # default: false
     syncClipboardAcrossDevices: false # default: false
-    enableStorageSense: true # default: false
+    enableStorageSense: false # default: false
     storageSenseCadence: lowDiskSpace # everyDay, everyWeek, everyMonth or lowDiskSpace; default: lowDiskSpace
     storageSenseDeleteTempFiles: true # default: true
     storageSenseRecycleBinDays: 30 # 0 (never), 1, 14, 30 or 60; default: 30
     storageSenseDownloadsDays: 0 # 0 (never), 1, 14, 30 or 60; default: 0
     nearbySharing: off # off, myDevicesOnly or everyoneNearby; default: off
-    enableDeveloperMode: true # HKLM, needs admin; default: false
-    sudo: inline # off, newWindow, inputDisabled or inline; HKLM, needs admin; default: off
-    enableLongPaths: true # HKLM, needs admin; default: false
+    enableDeveloperMode: false # HKLM, needs admin; default: false
+    sudo: off # off, newWindow, inputDisabled or inline; HKLM, needs admin; default: off
+    enableLongPaths: false # HKLM, needs admin; default: false
   gaming:
-    openGameBarWithController: false # default: true
-    enableGameRecording: false # takes full effect after sign-out; default: true
+    openGameBarWithController: true # default: true
+    enableGameRecording: true # takes full effect after sign-out; default: true
     enableGameMode: true # default: true
     recordWhatHappened: false # default: false
     captureAudio: true # default: true
