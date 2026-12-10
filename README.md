@@ -97,6 +97,12 @@ Open a new terminal afterwards. Uninstall from Settings > Apps.
 
 For an unattended install: `vindu-setup-<version>.exe /S`.
 
+Or with [scoop](https://scoop.sh):
+
+```
+scoop install https://github.com/lmrisdal/vindu/releases/latest/download/vindu.json
+```
+
 ## Editor autocomplete
 
 Put this on the first line of your config (VS Code needs the Red Hat YAML extension):

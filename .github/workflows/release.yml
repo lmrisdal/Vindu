@@ -30,13 +30,14 @@ jobs:
           pkgid=$(cargo pkgid)
           version=${pkgid##*[#@]}
           cp target/x86_64-pc-windows-gnu/release/vindu.exe "dist/vindu-$version-portable.exe"
+          bash scripts/scoop-manifest.sh "$version" "v$version" "dist/vindu-$version-portable.exe"
           ls -l dist
 
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.exe \
+          gh release create "$GITHUB_REF_NAME" dist/*.exe dist/vindu.json \
             --verify-tag \
             --title "Vindu $GITHUB_REF_NAME" \
             --generate-notes

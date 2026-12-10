@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  ROLLING_TAG: rolling
+  DEV_TAG: dev
 
 jobs:
   build:
@@ -44,6 +44,7 @@ jobs:
           pkgid=$(cargo pkgid)
           version=${pkgid##*[#@]}
           cp target/x86_64-pc-windows-gnu/release/vindu.exe "dist/vindu-$version-portable.exe"
+          bash scripts/scoop-manifest.sh "$version-dev.$GITHUB_RUN_NUMBER" "$DEV_TAG" "dist/vindu-$version-portable.exe"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           ls -l dist
 
@@ -53,19 +54,19 @@ jobs:
           path: dist/*.exe
           if-no-files-found: error
 
-      # Replace the rolling draft release with this build. Drafts have no
-      # tag until published, so look the old one up by tag_name in the list.
-      - name: Update rolling draft release
+      # Replace the dev prerelease with this build and move its tag here.
+      # Prereleases never become "latest", so releases/latest stays on the
+      # last real release.
+      - name: Update dev prerelease
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.dist.outputs.version }}
         run: |
-          for id in $(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
-              --jq ".[] | select(.draft and .tag_name == \"$ROLLING_TAG\") | .id"); do
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
-          done
-          gh release create "$ROLLING_TAG" dist/*.exe \
-            --draft \
+          gh release delete "$DEV_TAG" --cleanup-tag --yes || true
+          gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$DEV_TAG" || true
+          gh release create "$DEV_TAG" dist/*.exe dist/vindu.json \
+            --prerelease \
+            --latest=false \
             --target "$GITHUB_SHA" \
-            --title "Rolling build $VERSION (${GITHUB_SHA::7})" \
+            --title "Dev build $VERSION (${GITHUB_SHA::7})" \
             --notes "Latest build of \`main\` at $GITHUB_SHA."

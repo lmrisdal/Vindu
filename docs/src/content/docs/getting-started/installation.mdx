@@ -1,6 +1,6 @@
 ---
 title: Installation
-description: Install Vindu with the setup wizard or use the portable exe.
+description: Install Vindu with scoop or the setup wizard, or use the portable exe.
 ---
 
 import { Steps } from "@astrojs/starlight/components";
@@ -9,6 +9,23 @@ Each release on the [Releases page](https://github.com/lmrisdal/vindu/releases) 
 
 - `vindu-setup-<version>.exe`: the setup wizard.
 - `vindu-<version>-portable.exe`: Vindu on its own, nothing to install.
+
+## Scoop
+
+With [scoop](https://scoop.sh), install from the manifest attached to the latest release:
+
+```powershell
+scoop install https://github.com/lmrisdal/vindu/releases/latest/download/vindu.json
+```
+
+`scoop update vindu` gets new releases, and `scoop uninstall vindu` removes it.
+
+To follow the latest build of `main` instead, install from the `dev` prerelease, which is rebuilt
+on every push:
+
+```powershell
+scoop install https://github.com/lmrisdal/vindu/releases/download/dev/vindu.json
+```
 
 ## Setup wizard
 
