@@ -116,6 +116,10 @@ impl Resource for RegistryValue {
     fn effects(&self) -> Vec<Effect> {
         self.effects.clone()
     }
+
+    fn needs_admin(&self) -> bool {
+        self.hive == Hive::LocalMachine
+    }
 }
 
 #[cfg(test)]

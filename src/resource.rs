@@ -124,4 +124,10 @@ pub trait Resource {
     fn effects(&self) -> Vec<Effect> {
         Vec::new()
     }
+    /// Whether `apply` needs administrator rights, e.g. to write to `HKLM`.
+    /// Only for changes vindu makes itself; tools that ask for elevation on
+    /// their own (winget installers, `wsl --install`) don't count.
+    fn needs_admin(&self) -> bool {
+        false
+    }
 }

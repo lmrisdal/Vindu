@@ -27,8 +27,9 @@ See [examples/vindu.yaml](examples/vindu.yaml) for every option. `settings` cove
 these areas, named after the Windows Settings pages: `personalization`,
 `desktop`, `taskbar`, `start`, `search`, `explorer`, `mouse`, `keyboard`,
 `accessibility`, `multitasking`, `notifications`, `privacy`, `system`, `gaming`
-and `region`. A few options write to `HKLM` and need an elevated prompt; their
-descriptions say so.
+and `region`. A few options write to `HKLM` and need admin rights; their
+descriptions say so, and `vindu apply` asks to run as administrator when one
+of them needs changing.
 
 `wsl` installs Windows Subsystem for Linux and the distros you list, sets the
 default distro, and manages `%USERPROFILE%\.wslconfig` (memory, processors,

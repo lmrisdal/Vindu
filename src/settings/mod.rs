@@ -235,6 +235,10 @@ impl Resource for Setting {
     fn effects(&self) -> Vec<Effect> {
         self.inner.iter().flat_map(|r| r.effects()).collect()
     }
+
+    fn needs_admin(&self) -> bool {
+        self.inner.iter().any(|r| r.needs_admin())
+    }
 }
 
 /// A config value as written in YAML, on one line.

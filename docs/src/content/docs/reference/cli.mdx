@@ -25,6 +25,9 @@ Each line starts with a mark:
 | `=`  | Already matches (with `-v`)                   |
 | `!`  | Could not be checked; the reason follows      |
 
+Changes that need administrator rights end in `(needs admin)`; `apply` asks
+to run as administrator for them.
+
 The last line counts the items: `3 to change, 42 already ok, 0 failed`.
 
 ## `vindu apply`
@@ -35,8 +38,15 @@ Changes the machine to match the config. Takes the same options as `plan`, and:
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `--restart-explorer` | Restart Explorer at the end if an Explorer setting changed.                                                                                      |
 | `--restart-wsl`      | Shut down WSL at the end if a WSL setting changed, so it takes effect. This closes every open WSL shell, including the one Vindu may have been started from. |
+| `--no-elevate`       | Don't ask to run as administrator, even if some changes need it (they fail instead).                                                             |
 
 One item failing doesn't stop the run: Vindu reports it and moves on to the next.
+
+If a change needs administrator rights (an `HKLM` value) and Vindu isn't
+running as administrator, it asks once through UAC and runs `apply` again
+elevated, with the output in the same console. Say no and it goes on without,
+and those changes fail. If your account isn't an administrator, Vindu doesn't
+ask, since UAC would sign in as another user and change that user's settings.
 
 ## `vindu schema`
 
