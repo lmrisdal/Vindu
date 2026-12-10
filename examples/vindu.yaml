@@ -39,7 +39,7 @@ programs:
     extraConfig: # any other setting, by its full git config name
       core.longpaths: true
       url.git@github.com:.insteadOf: https://github.com/
-  oneDrive:
+  onedrive:
     enable: false # false removes OneDrive, keeping the OneDrive folder; true installs it again
   windowsTerminal: # its settings need Terminal to have been started once
     enable: true

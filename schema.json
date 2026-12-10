@@ -1566,7 +1566,7 @@
             }
           ]
         },
-        "oneDrive": {
+        "onedrive": {
           "description": "Removes Microsoft OneDrive, which comes with Windows, or installs it again.",
           "anyOf": [
             {

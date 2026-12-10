@@ -32,7 +32,7 @@ pub struct Programs {
     /// Installs Git and sets its global settings in `~/.gitconfig`.
     pub git: Option<git::Git>,
     /// Removes Microsoft OneDrive, which comes with Windows, or installs it again.
-    pub one_drive: Option<onedrive::OneDrive>,
+    pub onedrive: Option<onedrive::OneDrive>,
     /// Installs Windows Terminal and sets its options in `settings.json`.
     pub windows_terminal: Option<windows_terminal::WindowsTerminal>,
 }
@@ -109,7 +109,7 @@ pub fn resources(
     if let Some(git) = &programs.git {
         git::resources(git, packages, out)?;
     }
-    if let Some(onedrive) = &programs.one_drive {
+    if let Some(onedrive) = &programs.onedrive {
         onedrive::resources(onedrive, packages);
     }
     if let Some(terminal) = &programs.windows_terminal {

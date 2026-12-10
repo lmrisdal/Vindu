@@ -1,4 +1,4 @@
-//! `programs.oneDrive`: Microsoft OneDrive, which comes with Windows.
+//! `programs.onedrive`: Microsoft OneDrive, which comes with Windows.
 //!
 //! Removing it runs OneDrive's own uninstaller, the one in its Apps entry.
 //! That leaves the OneDrive folder and the files in it alone. Installing it
@@ -31,7 +31,7 @@ pub fn resources(onedrive: &OneDrive, packages: &mut Vec<Wanted>) {
     packages.push(Wanted {
         spec: Spec::Winget(PACKAGE.into()),
         install: onedrive.enable,
-        from: "programs.oneDrive".into(),
+        from: "programs.onedrive".into(),
         uninstaller: Some(|| Box::new(RemoveOnedrive)),
     });
 }
@@ -83,7 +83,7 @@ struct RemoveOnedrive;
 
 impl Resource for RemoveOnedrive {
     fn label(&self) -> String {
-        "programs.oneDrive".into()
+        "programs.onedrive".into()
     }
 
     fn check(&self, _ctx: &mut Context) -> Result<Status> {
