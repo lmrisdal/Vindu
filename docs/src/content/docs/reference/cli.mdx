@@ -37,7 +37,7 @@ Changes the machine to match the config. Takes the same options as `plan`, and:
 
 | Option               | Description                                                                                                                                      |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--restart-explorer` | Restart Explorer at the end if an Explorer setting changed.                                                                                      |
+| `--restart-explorer` | Restart Explorer at the end, without asking, if an Explorer setting changed. Otherwise Vindu asks at the end.                                    |
 | `--restart-wsl`      | Shut down WSL at the end if a WSL setting changed, so it takes effect. This closes every open WSL shell, including the one Vindu may have been started from. |
 | `--no-elevate`       | Don't ask to run as administrator, even if some changes need it (they fail instead).                                                             |
 

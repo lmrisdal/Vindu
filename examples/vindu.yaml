@@ -78,6 +78,7 @@ settings:
     showControlPanel: false # default: false
     showWindowsVersion: false # edition/build in the desktop corner; default: false
   taskbar:
+    position: bottom # bottom, top, left or right (25H2+); default: bottom
     alignment: center # left or center; default: center
     search: box # hidden, icon, iconAndLabel or box; default: box
     showTaskView: true # default: true

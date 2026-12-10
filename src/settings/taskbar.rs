@@ -10,6 +10,9 @@ use crate::resource::{Context, Effect, Resource, Status};
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Taskbar {
+    /// Taskbar position on the screen. Top, left and right need Windows 11
+    /// 25H2 or later with the "Taskbar position" setting.
+    pub position: Option<Position>,
     /// Taskbar alignment: icons on the left or centered.
     pub alignment: Option<Alignment>,
     /// How Search appears on the taskbar.
@@ -57,6 +60,15 @@ pub enum Alignment {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+pub enum Position {
+    Bottom,
+    Top,
+    Left,
+    Right,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub enum SearchBox {
     /// No search on the taskbar.
     Hidden,
@@ -99,6 +111,22 @@ pub fn resources(taskbar: &Taskbar, out: &mut Resources) -> Result<()> {
             Alignment::Center => 1,
         };
         dword(out, ADVANCED, "TaskbarAl", value, &tray)?;
+    }
+    if let Some(position) = taskbar.position {
+        let value = match position {
+            Position::Left => 0,
+            Position::Top => 1,
+            Position::Right => 2,
+            Position::Bottom => 3,
+        };
+        // Explorer only reads the position when it starts.
+        dword(
+            out,
+            ADVANCED,
+            "TaskbarLocation",
+            value,
+            &[Effect::RestartExplorer],
+        )?;
     }
     if let Some(search) = taskbar.search {
         let value = match search {
@@ -243,6 +271,7 @@ mod tests {
         let config = Config::parse(
             "settings:
   taskbar:
+    position: right
     alignment: left
     search: iconAndLabel
     showTaskView: false
@@ -264,15 +293,17 @@ mod tests {
         )
         .unwrap();
         let taskbar = config.settings.taskbar.unwrap();
+        assert_eq!(taskbar.position, Some(Position::Right));
         assert_eq!(taskbar.alignment, Some(Alignment::Left));
         assert_eq!(taskbar.search, Some(SearchBox::IconAndLabel));
         assert_eq!(taskbar.combine_buttons, Some(Combine::WhenFull));
         assert_eq!(taskbar.show_apps_on, Some(ShowAppsOn::WhereOpen));
         let mut out = Vec::new();
         resources(&taskbar, &mut out).unwrap();
-        assert_eq!(out.len(), 17);
+        assert_eq!(out.len(), 18);
 
         assert!(Config::parse("settings:\n  taskbar:\n    alignment: right\n").is_err());
         assert!(Config::parse("settings:\n  taskbar:\n    search: bar\n").is_err());
+        assert!(Config::parse("settings:\n  taskbar:\n    position: middle\n").is_err());
     }
 }

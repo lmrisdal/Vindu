@@ -1706,6 +1706,15 @@
       },
       "additionalProperties": false
     },
+    "Position": {
+      "type": "string",
+      "enum": [
+        "bottom",
+        "top",
+        "left",
+        "right"
+      ]
+    },
     "Power": {
       "type": "object",
       "properties": {
@@ -2833,6 +2842,17 @@
             }
           ]
         },
+        "position": {
+          "description": "Taskbar position on the screen. Top, left and right need Windows 11\n25H2 or later with the \"Taskbar position\" setting.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Position"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "search": {
           "description": "How Search appears on the taskbar.",
           "anyOf": [
@@ -2946,7 +2966,7 @@
           ]
         },
         "classicContextMenu": {
-          "description": "The Windows 10 style right-click menu in Explorer, with every entry\nshown instead of behind \"Show more options\". Restarts Explorer to\ntake effect (with `apply --restart-explorer`).",
+          "description": "The Windows 10 style right-click menu in Explorer, with every entry\nshown instead of behind \"Show more options\". Takes effect after\nExplorer restarts, which `apply` offers to do.",
           "type": [
             "boolean",
             "null"

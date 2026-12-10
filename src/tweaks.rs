@@ -28,8 +28,8 @@ const RESTART: Effect = Effect::Note("Some changes take effect after Windows res
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Tweaks {
     /// The Windows 10 style right-click menu in Explorer, with every entry
-    /// shown instead of behind "Show more options". Restarts Explorer to
-    /// take effect (with `apply --restart-explorer`).
+    /// shown instead of behind "Show more options". Takes effect after
+    /// Explorer restarts, which `apply` offers to do.
     pub classic_context_menu: Option<bool>,
     /// The Start menu layout from before the 2025 redesign, through a
     /// Windows feature override. A later Windows update may ignore it.

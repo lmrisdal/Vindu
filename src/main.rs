@@ -18,6 +18,7 @@ mod state;
 mod tweaks;
 mod wsl;
 
+use std::io::IsTerminal;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -45,7 +46,8 @@ enum Cmd {
     Apply {
         #[command(flatten)]
         common: Common,
-        /// Restart Explorer at the end if an Explorer setting changed.
+        /// Restart Explorer at the end, without asking, if an Explorer setting
+        /// changed. Otherwise vindu asks at the end.
         #[arg(long)]
         restart_explorer: bool,
         /// Shut down WSL at the end if a WSL setting changed, so it takes
@@ -165,6 +167,9 @@ fn run(cli: Cli) -> Result<ExitCode> {
             let restarts = Restarts {
                 explorer: restart_explorer,
                 wsl: restart_wsl,
+                // The administrator copy doesn't ask: Explorer started from
+                // it would run as administrator.
+                ask: elevated_from.is_none() && std::io::stdin().is_terminal(),
             };
             if elevated_from.is_none()
                 && !no_elevate
@@ -370,6 +375,15 @@ fn execute(
         "to change"
     };
     println!("\n{changed} {verb}, {ok} already ok, {failed} failed");
+    if let Some(restarts) = &apply
+        && restarts.ask
+        && !restarts.explorer
+        && effects.contains(&Effect::RestartExplorer)
+        && let Err(err) = effects::offer_explorer_restart()
+    {
+        println!("  ! {err:#}");
+        return Ok(ExitCode::FAILURE);
+    }
     Ok(if failed > 0 {
         ExitCode::FAILURE
     } else {

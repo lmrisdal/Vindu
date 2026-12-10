@@ -1,6 +1,7 @@
 //! Post-apply effects that make changes visible without signing out.
 
-use std::process::Command;
+use std::io::Write;
+use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -14,6 +15,9 @@ use crate::resource::Effect;
 pub struct Restarts {
     pub explorer: bool,
     pub wsl: bool,
+    /// Whether to ask at the end before restarting Explorer, when
+    /// `explorer` is off: only when someone is at the terminal to answer.
+    pub ask: bool,
 }
 
 pub fn run(effect: &Effect, restarts: &Restarts) -> Result<()> {
@@ -38,13 +42,9 @@ pub fn run(effect: &Effect, restarts: &Restarts) -> Result<()> {
             }
             println!("  applied mouse settings to the current session");
         }
-        Effect::RestartExplorer if restarts.explorer => {
-            println!("  restarting Explorer");
-            let _ = Command::new("taskkill")
-                .args(["/f", "/im", "explorer.exe"])
-                .output();
-            Command::new("explorer.exe").spawn()?;
-        }
+        Effect::RestartExplorer if restarts.explorer => restart_explorer()?,
+        // Asked about once everything else is done, in `offer_explorer_restart`.
+        Effect::RestartExplorer if restarts.ask => {}
         Effect::RestartExplorer => {
             println!(
                 "  Explorer settings take effect after Explorer restarts (pass --restart-explorer)"
@@ -115,6 +115,37 @@ pub fn run(effect: &Effect, restarts: &Restarts) -> Result<()> {
         Effect::Run { name, run } => run().with_context(|| format!("could not {name}"))?,
     }
     Ok(())
+}
+
+fn restart_explorer() -> Result<()> {
+    println!("  restarting Explorer");
+    let _ = Command::new("taskkill")
+        .args(["/f", "/im", "explorer.exe"])
+        .output();
+    // Not attached to vindu's console or pipes, so a pipe reading vindu's
+    // output closes when vindu exits.
+    Command::new("explorer.exe")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .context("could not start Explorer")?;
+    Ok(())
+}
+
+/// At the end of `apply`, when a change needs Explorer restarted and
+/// `--restart-explorer` wasn't passed: asks whether to restart it now.
+pub fn offer_explorer_restart() -> Result<()> {
+    print!("\nSome changes take effect after Explorer restarts. Restart Explorer now? [y/N] ");
+    std::io::stdout().flush()?;
+    let mut answer = String::new();
+    std::io::stdin().read_line(&mut answer)?;
+    if matches!(answer.trim().to_lowercase().as_str(), "y" | "yes") {
+        restart_explorer()
+    } else {
+        println!("  Explorer not restarted; restart it or sign out to see those changes.");
+        Ok(())
+    }
 }
 
 /// `s` as a NUL-terminated UTF-16 string.
