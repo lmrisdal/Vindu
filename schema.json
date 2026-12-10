@@ -210,6 +210,16 @@
         }
       ]
     },
+    "ButtonAction": {
+      "type": "string",
+      "enum": [
+        "doNothing",
+        "sleep",
+        "hibernate",
+        "shutDown",
+        "turnOffDisplay"
+      ]
+    },
     "Combine": {
       "type": "string",
       "enum": [
@@ -998,6 +1008,15 @@
         "moreRecommendations"
       ]
     },
+    "LidAction": {
+      "type": "string",
+      "enum": [
+        "doNothing",
+        "sleep",
+        "hibernate",
+        "shutDown"
+      ]
+    },
     "LinesToScroll": {
       "description": "A number of lines, or one screen at a time.",
       "anyOf": [
@@ -1023,6 +1042,18 @@
           "description": "US customary units.",
           "type": "string",
           "const": "us"
+        }
+      ]
+    },
+    "Minutes": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        {
+          "$ref": "#/$defs/Never"
         }
       ]
     },
@@ -1257,6 +1288,12 @@
         }
       ]
     },
+    "Never": {
+      "type": "string",
+      "enum": [
+        "never"
+      ]
+    },
     "NoBlink": {
       "type": "string",
       "enum": [
@@ -1368,6 +1405,18 @@
       },
       "additionalProperties": false
     },
+    "Percent": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        {
+          "$ref": "#/$defs/Never"
+        }
+      ]
+    },
     "Personalization": {
       "type": "object",
       "properties": {
@@ -1449,6 +1498,174 @@
         }
       },
       "additionalProperties": false
+    },
+    "Power": {
+      "type": "object",
+      "properties": {
+        "energySaverAt": {
+          "description": "\"Turn energy saver on automatically at\" this battery percentage,\n1 to 100, or `never`. Windows default: 20 or 30, depending on the\nplan.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Percent"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hibernateAfter": {
+          "description": "\"Make my device hibernate after\", plugged in: minutes, or `never`.\nOnly used while hibernation is on (`tweaks.enableHibernation`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Minutes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hibernateAfterOnBattery": {
+          "description": "\"Make my device hibernate after\", on battery: minutes, or `never`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Minutes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lidCloseAction": {
+          "description": "\"Closing the lid will make my PC\", plugged in.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LidAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lidCloseActionOnBattery": {
+          "description": "\"Closing the lid will make my PC\", on battery.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LidAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "powerButtonAction": {
+          "description": "\"Pressing the power button will make my PC\", plugged in.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ButtonAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "powerButtonActionOnBattery": {
+          "description": "\"Pressing the power button will make my PC\", on battery.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ButtonAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "powerMode": {
+          "description": "\"Power mode\". On builds that keep separate modes for plugged in and\non battery, this sets the one for the current power source. Windows\ndefault: `balanced`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PowerMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "screenOffAfter": {
+          "description": "\"Turn my screen off after\", plugged in: minutes, or `never`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Minutes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "screenOffAfterOnBattery": {
+          "description": "\"Turn my screen off after\", on battery: minutes, or `never`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Minutes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sleepAfter": {
+          "description": "\"Make my device sleep after\", plugged in: minutes, or `never`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Minutes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sleepAfterOnBattery": {
+          "description": "\"Make my device sleep after\", on battery: minutes, or `never`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Minutes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sleepButtonAction": {
+          "description": "\"Pressing the sleep button will make my PC\", plugged in.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ButtonAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sleepButtonActionOnBattery": {
+          "description": "\"Pressing the sleep button will make my PC\", on battery.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ButtonAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "PowerMode": {
+      "type": "string",
+      "enum": [
+        "bestPowerEfficiency",
+        "balanced",
+        "bestPerformance"
+      ]
     },
     "PrimaryButton": {
       "type": "string",
@@ -1913,6 +2130,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Personalization"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "power": {
+          "description": "Power & battery: power mode, timeouts, lid and buttons, energy saver.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Power"
             },
             {
               "type": "null"

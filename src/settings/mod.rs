@@ -14,6 +14,7 @@ pub mod mouse;
 pub mod multitasking;
 pub mod notifications;
 pub mod personalization;
+pub mod power;
 pub mod privacy;
 pub mod region;
 pub mod search;
@@ -63,6 +64,8 @@ pub struct Settings {
     pub notifications: Option<notifications::Notifications>,
     /// Personalization: colors, theme, background, lock screen.
     pub personalization: Option<personalization::Personalization>,
+    /// Power & battery: power mode, timeouts, lid and buttons, energy saver.
+    pub power: Option<power::Power>,
     /// Privacy & security: ads, diagnostics, activity history.
     pub privacy: Option<privacy::Privacy>,
     /// Region formats: time, date, first day of week.
@@ -153,6 +156,7 @@ fn area_resources(settings: &Settings, out: &mut Resources) -> Result<()> {
         multitasking,
         notifications,
         personalization,
+        power,
         privacy,
         region,
         search,

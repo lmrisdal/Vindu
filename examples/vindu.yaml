@@ -208,6 +208,21 @@ settings:
     sendOptionalDiagnosticData: false # HKLM, needs admin; default: chosen during Windows setup
     enableLocationServices: true # HKLM, needs admin; default: true
     storeActivityHistory: false # HKLM policy, needs admin; default: not set (Settings decides)
+  power: # values of the active power plan; defaults depend on the PC and plan
+    powerMode: balanced # bestPowerEfficiency, balanced or bestPerformance; default: balanced
+    screenOffAfter: 10 # minutes, or never
+    screenOffAfterOnBattery: 5
+    sleepAfter: 30 # minutes, or never
+    sleepAfterOnBattery: 15
+    hibernateAfter: never # minutes, or never; needs hibernation on
+    hibernateAfterOnBattery: 180
+    lidCloseAction: sleep # doNothing, sleep, hibernate or shutDown
+    lidCloseActionOnBattery: sleep
+    powerButtonAction: sleep # doNothing, sleep, hibernate, shutDown or turnOffDisplay
+    powerButtonActionOnBattery: sleep
+    sleepButtonAction: sleep # same choices
+    sleepButtonActionOnBattery: sleep
+    energySaverAt: 20 # battery percent, 1-100, or never
   system:
     enableClipboardHistory: false # default: false
     syncClipboardAcrossDevices: false # default: false
