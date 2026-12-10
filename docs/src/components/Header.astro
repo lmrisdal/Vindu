@@ -15,17 +15,16 @@ const shouldRenderSearch =
 	<div class="title-wrapper sl-flex">
 		<SiteTitle />
 	</div>
-	<div class="sl-hidden md:sl-flex print:hidden right-group">
+	{/* Search is rendered once: each instance mounts its own Pagefind UI into the same dialog. */}
+	<div class="sl-flex print:hidden right-group">
 		{shouldRenderSearch && <Search />}
-		<div class="sl-flex social-icons">
-			<SocialIcons />
+		<div class="sl-hidden md:sl-flex right-group">
+			<div class="sl-flex social-icons">
+				<SocialIcons />
+			</div>
+			<ThemeSelect />
+			<LanguageSelect />
 		</div>
-		<ThemeSelect />
-		<LanguageSelect />
-	</div>
-	{/* Mobile: search still visible */}
-	<div class="md:sl-hidden print:hidden mobile-search">
-		{shouldRenderSearch && <Search />}
 	</div>
 </div>
 
