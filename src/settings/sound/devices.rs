@@ -5,17 +5,16 @@
 
 use std::ffi::c_void;
 
-use anyhow::{Result, bail};
-use windows_sys::Win32::Foundation::{PROPERTYKEY, RPC_E_CHANGED_MODE};
+use anyhow::Result;
+use windows_sys::Win32::Foundation::PROPERTYKEY;
 use windows_sys::Win32::Media::Audio::{
     DEVICE_STATE_ACTIVE, EDataFlow, ERole, eCapture, eCommunications, eConsole, eMultimedia,
     eRender,
 };
-use windows_sys::Win32::System::Com::{
-    CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
-    CoUninitialize,
-};
+use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::core::{GUID, HRESULT, PWSTR};
+
+use crate::com::{Com, Object, check};
 
 const CLSID_MM_DEVICE_ENUMERATOR: GUID = GUID::from_u128(0xbcde0395_e52f_467c_8e3d_c4579291692e);
 const IID_IMM_DEVICE_ENUMERATOR: GUID = GUID::from_u128(0xa95664d2_9614_4f35_a746_de8db63617e6);
@@ -240,77 +239,5 @@ unsafe fn wide_to_string(ptr: *const u16) -> String {
             len += 1;
         }
         String::from_utf16_lossy(std::slice::from_raw_parts(ptr, len))
-    }
-}
-
-fn check(hr: HRESULT, what: &str) -> Result<()> {
-    if hr < 0 {
-        bail!("could not {what} (HRESULT {:#010x})", hr as u32);
-    }
-    Ok(())
-}
-
-/// COM initialized on this thread for as long as it lives.
-struct Com(bool);
-
-impl Com {
-    fn init() -> Result<Self> {
-        // SAFETY: no reserved pointer is passed.
-        let hr = unsafe { CoInitializeEx(std::ptr::null(), COINIT_MULTITHREADED as u32) };
-        if hr == RPC_E_CHANGED_MODE {
-            // Already initialized differently on this thread; that works too.
-            return Ok(Self(false));
-        }
-        check(hr, "start COM")?;
-        Ok(Self(true))
-    }
-}
-
-impl Drop for Com {
-    fn drop(&mut self) {
-        if self.0 {
-            // SAFETY: balances the successful CoInitializeEx above.
-            unsafe { CoUninitialize() };
-        }
-    }
-}
-
-/// An owned COM interface pointer, released when dropped.
-struct Object(*mut c_void);
-
-impl Object {
-    fn create(clsid: &GUID, iid: &GUID) -> Result<Self> {
-        let mut ptr = std::ptr::null_mut();
-        // SAFETY: the GUIDs are live and `ptr` receives the interface.
-        check(
-            unsafe { CoCreateInstance(clsid, std::ptr::null_mut(), CLSCTX_ALL, iid, &mut ptr) },
-            "create an audio object",
-        )?;
-        Ok(Self(ptr))
-    }
-
-    /// The function in vtable slot `index`.
-    ///
-    /// # Safety
-    /// `F` must be the signature of that method.
-    unsafe fn method<F: Copy>(&self, index: usize) -> F {
-        // SAFETY: a COM object starts with a pointer to its vtable, and the
-        // caller names a slot that exists with a matching signature.
-        unsafe {
-            let vtable = *(self.0 as *const *const usize);
-            std::mem::transmute_copy(&*vtable.add(index))
-        }
-    }
-}
-
-impl Drop for Object {
-    fn drop(&mut self) {
-        if !self.0.is_null() {
-            // SAFETY: IUnknown::Release is slot 2.
-            unsafe {
-                let release: unsafe extern "system" fn(*mut c_void) -> u32 = self.method(2);
-                release(self.0);
-            }
-        }
     }
 }

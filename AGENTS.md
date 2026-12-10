@@ -83,8 +83,8 @@ cd docs && npm run dev         # docs site at localhost:4321/vindu (needs Node 2
   `settings`, `tweaks`, `services`, `registry` and `wsl`. Options with a page in Settings
   go in `settings`; ones without (policies, boot and hardware behavior) go in
   `tweaks`, flat, as `tweaks.<option>`. A policy tweak turned back to the
-  Windows default deletes the policy rather than writing the opposite value. Windows settings go under `settings.<area>.<option>`, at most
-  three levels, named in Windows UI terms (not registry names). Booleans are
+  Windows default deletes the policy rather than writing the opposite value. Windows settings go under `settings.<area>.<option>`,
+  named in Windows UI terms (not registry names). Booleans are
   positive (`show*`, `enable*`); more than two states is an enum. Collections
   of named things are maps keyed by name, not lists, so files merge cleanly.
 - **Adding a setting:** add the field to the area's struct in

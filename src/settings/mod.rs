@@ -12,6 +12,7 @@ pub mod gaming;
 pub mod keyboard;
 pub mod mouse;
 pub mod multitasking;
+pub mod network;
 pub mod notifications;
 pub mod personalization;
 pub mod power;
@@ -61,6 +62,8 @@ pub struct Settings {
     pub mouse: Option<mouse::Mouse>,
     /// Multitasking: snap windows, Alt+Tab, title bar shake.
     pub multitasking: Option<multitasking::Multitasking>,
+    /// Network & internet: proxy, sharing, adapters (DNS, metered), networks.
+    pub network: Option<network::Network>,
     /// Notifications and Do not disturb.
     pub notifications: Option<notifications::Notifications>,
     /// Personalization: colors, theme, background, lock screen.
@@ -107,6 +110,66 @@ pub fn resources(settings: &Settings, out: &mut Resources) -> Result<()> {
                 continue;
             };
             if value.is_null() {
+                continue;
+            }
+            // A map of named things (e.g. one entry per network adapter) is
+            // shown one entry at a time, as `settings.<area>.<option>.<name>`,
+            // and an entry with options of its own one option at a time, as
+            // `settings.<area>.<option>.<name>.<field>`.
+            let defs = &schema["$defs"];
+            let items = find_property(defs, &schema["properties"][area])
+                .map(|s| &s["properties"][option]["additionalProperties"])
+                .filter(|s| s.is_object());
+            if let (Some(items), Value::Mapping(entries)) = (items, value) {
+                for (name, entry) in entries {
+                    let Some(name) = name.as_str() else {
+                        continue;
+                    };
+                    let fields = match (find_property(defs, items), entry) {
+                        (Some(_), Value::Mapping(fields)) => fields
+                            .iter()
+                            .filter(|(_, v)| !v.is_null())
+                            .filter_map(|(f, v)| Some((Some(f.as_str()?.to_string()), v)))
+                            .collect(),
+                        _ => vec![(None, entry)],
+                    };
+                    for (field, value) in fields {
+                        let candidates = match &field {
+                            Some(field) => option_values(schema, items, field),
+                            None => {
+                                let mut out = Vec::new();
+                                collect_values(defs, items, &mut out);
+                                out.into_iter()
+                                    .filter_map(|v| serde_norway::to_value(v).ok())
+                                    .collect()
+                            }
+                        };
+                        let label = match &field {
+                            Some(field) => format!("settings.{area}.{option}.{name}.{field}"),
+                            None => format!("settings.{area}.{option}.{name}"),
+                        };
+                        let (area, option, name) =
+                            (area.to_string(), option.to_string(), name.to_string());
+                        out.push(Box::new(Setting::new(
+                            label,
+                            value.clone(),
+                            candidates,
+                            Box::new(move |value| {
+                                let value = match &field {
+                                    Some(field) => {
+                                        let mut fields = Mapping::new();
+                                        fields.insert(field.as_str().into(), value.clone());
+                                        Value::Mapping(fields)
+                                    }
+                                    None => value.clone(),
+                                };
+                                let mut entries = Mapping::new();
+                                entries.insert(name.as_str().into(), value);
+                                option_resources(&area, &option, &Value::Mapping(entries))
+                            }),
+                        )?));
+                    }
+                }
                 continue;
             }
             let candidates = option_values(schema, &schema["properties"][area], option);
@@ -157,6 +220,7 @@ fn area_resources(settings: &Settings, out: &mut Resources) -> Result<()> {
         keyboard,
         mouse,
         multitasking,
+        network,
         notifications,
         personalization,
         power,

@@ -13,8 +13,8 @@ use windows_sys::Win32::System::Services::{
     QueryServiceStatus, SC_HANDLE, SC_MANAGER_CONNECT, SERVICE_AUTO_START, SERVICE_BOOT_START,
     SERVICE_CHANGE_CONFIG, SERVICE_CONFIG_DELAYED_AUTO_START_INFO, SERVICE_CONTROL_STOP,
     SERVICE_DELAYED_AUTO_START_INFO, SERVICE_DEMAND_START, SERVICE_DISABLED, SERVICE_NO_CHANGE,
-    SERVICE_QUERY_CONFIG, SERVICE_QUERY_STATUS, SERVICE_STATUS, SERVICE_STOP, SERVICE_STOPPED,
-    SERVICE_SYSTEM_START,
+    SERVICE_QUERY_CONFIG, SERVICE_QUERY_STATUS, SERVICE_START, SERVICE_STATUS, SERVICE_STOP,
+    SERVICE_STOPPED, SERVICE_SYSTEM_START, StartServiceW,
 };
 
 use crate::resource::{Context, Resource, Status};
@@ -130,6 +130,31 @@ impl Resource for Service {
     fn needs_admin(&self) -> bool {
         true
     }
+}
+
+/// Stops a running service and starts it again, so it rereads its settings.
+pub fn restart(name: &str) -> Result<()> {
+    let service = Handle::service(name, SERVICE_STOP | SERVICE_START | SERVICE_QUERY_STATUS)?;
+    if service.running()? {
+        let mut status = SERVICE_STATUS::default();
+        // SAFETY: a valid handle opened with SERVICE_STOP.
+        if unsafe { ControlService(service.0, SERVICE_CONTROL_STOP, &mut status) } == 0 {
+            bail!("could not stop service {name}: {}", last_error());
+        }
+        let mut waited = 0;
+        while service.running()? {
+            if waited >= 15_000 {
+                bail!("service {name} did not stop");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            waited += 200;
+        }
+    }
+    // SAFETY: a valid handle opened with SERVICE_START; no arguments.
+    if unsafe { StartServiceW(service.0, 0, null()) } == 0 {
+        bail!("could not start service {name}: {}", last_error());
+    }
+    Ok(())
 }
 
 /// A service control manager handle, closed on drop.

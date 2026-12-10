@@ -1,6 +1,7 @@
 #[cfg(not(windows))]
 compile_error!("vindu only builds for Windows; the default target is set in .cargo/config.toml");
 
+mod com;
 mod config;
 mod effects;
 mod elevate;

@@ -190,6 +190,29 @@ settings:
     showTabsFromApps: mostRecent3 # none, mostRecent3, mostRecent5 or mostRecent20; default: mostRecent3
     taskbarShowsWindowsFrom: onlyThisDesktop # onlyThisDesktop or allDesktops; default: onlyThisDesktop
     altTabShowsWindowsFrom: onlyThisDesktop # same choices; default: onlyThisDesktop
+  network:
+    autoDetectProxy: true # default: true
+    useSetupScript: false # default: false
+    setupScriptAddress: http://wpad.example.com/proxy.pac
+    useProxyServer: false # default: false
+    proxyServer: proxy.example.com:8080 # host:port
+    proxyExceptions: ["*.example.com", "10.*"] # addresses that skip the proxy
+    bypassProxyForLocal: false # default: false
+    networkDiscoveryOnPrivate: true # needs admin; default: true
+    fileAndPrinterSharingOnPrivate: false # needs admin; default: false
+    networkDiscoveryOnPublic: false # needs admin; default: false
+    fileAndPrinterSharingOnPublic: false # needs admin; default: false
+    adapters: # by adapter name, as in Advanced network settings
+      Ethernet:
+        metered: false # wired; needs admin; default: false
+        dnsServers: [1.1.1.1, 1.0.0.1, "2606:4700:4700::1111"] # IPv4 and IPv6, in order; needs admin
+      Wi-Fi:
+        dnsServers: automatic # from DHCP (the default)
+    networks: # by the name Windows shows: Wi-Fi name, or e.g. "Network 2" when wired
+      Home WiFi:
+        profile: private # public or private; needs admin
+      Coffee Shop:
+        profile: public
   notifications:
     enable: true # default: true
     showOnLockScreen: true # default: true

@@ -154,6 +154,31 @@
       },
       "additionalProperties": false
     },
+    "AdapterOptions": {
+      "description": "One adapter's own settings (its page under Ethernet).",
+      "type": "object",
+      "properties": {
+        "dnsServers": {
+          "description": "\"DNS server assignment\": `automatic` (DHCP), or a list of IPv4 and\nIPv6 servers in order of preference. A family with no servers in the\nlist goes back to automatic. Needs admin.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DnsAssignment"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "metered": {
+          "description": "\"Metered connection\" for a wired adapter, on any network it connects\nto. Needs admin. Windows default: `false`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "Alignment": {
       "type": "string",
       "enum": [
@@ -203,6 +228,12 @@
           "type": "string",
           "const": "dropCache"
         }
+      ]
+    },
+    "Automatic": {
+      "type": "string",
+      "enum": [
+        "automatic"
       ]
     },
     "Bucket": {
@@ -454,6 +485,20 @@
         }
       },
       "additionalProperties": false
+    },
+    "DnsAssignment": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Automatic"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "ip"
+          }
+        }
+      ]
     },
     "DriveLetters": {
       "oneOf": [
@@ -1293,6 +1338,137 @@
         "off",
         "myDevicesOnly",
         "everyoneNearby"
+      ]
+    },
+    "Network": {
+      "type": "object",
+      "properties": {
+        "adapters": {
+          "description": "Settings for network adapters, keyed by the adapter's name as in\nSettings > Network & internet > Advanced network settings (e.g.\n`Ethernet`, `Wi-Fi`).",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "$ref": "#/$defs/AdapterOptions"
+          }
+        },
+        "autoDetectProxy": {
+          "description": "Proxy: \"Automatically detect settings\". Windows default: `true`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "bypassProxyForLocal": {
+          "description": "Proxy: \"Don't use the proxy server for local (intranet) addresses\".\nWindows default: `false`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "fileAndPrinterSharingOnPrivate": {
+          "description": "Advanced sharing settings > Private networks: \"File and printer\nsharing\". Needs admin. Windows default: `false`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "fileAndPrinterSharingOnPublic": {
+          "description": "Advanced sharing settings > Public networks: \"File and printer\nsharing\". Needs admin. Windows default: `false`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "networkDiscoveryOnPrivate": {
+          "description": "Advanced sharing settings > Private networks: \"Network discovery\"\n(this PC can see and be seen by other devices). Needs admin.\nWindows default: `true`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "networkDiscoveryOnPublic": {
+          "description": "Advanced sharing settings > Public networks: \"Network discovery\".\nNeeds admin. Windows default: `false`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "networks": {
+          "description": "Settings for networks Windows remembers, keyed by the name it shows\nfor them: the Wi-Fi name, or e.g. `Network 2` for a wired network.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "$ref": "#/$defs/NetworkOptions"
+          }
+        },
+        "proxyExceptions": {
+          "description": "Proxy: \"Use the proxy server except for addresses that start with the\nfollowing entries\", one entry per item, e.g. `*.example.com`.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "proxyServer": {
+          "description": "Proxy: the proxy server as `host:port`, e.g. `proxy.example.com:8080`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "setupScriptAddress": {
+          "description": "Proxy: the setup script's \"Script address\", e.g.\n`http://wpad.example.com/proxy.pac`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "useProxyServer": {
+          "description": "Proxy: \"Use a proxy server\". Windows default: `false`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "useSetupScript": {
+          "description": "Proxy: \"Use setup script\". Windows default: `false`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "NetworkOptions": {
+      "description": "One network's own settings (its page under Wi-Fi or Ethernet).",
+      "type": "object",
+      "properties": {
+        "profile": {
+          "description": "\"Network profile type\": `public` (hidden from other devices) or\n`private` (discoverable, for trusted networks). Needs admin.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NetworkProfileType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "NetworkProfileType": {
+      "type": "string",
+      "enum": [
+        "public",
+        "private"
       ]
     },
     "NetworkingMode": {
@@ -2139,6 +2315,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Multitasking"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "network": {
+          "description": "Network & internet: proxy, sharing, adapters (DNS, metered), networks.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Network"
             },
             {
               "type": "null"
