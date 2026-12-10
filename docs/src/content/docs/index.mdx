@@ -1,0 +1,77 @@
+---
+title: Docs
+description: Declarative setup for a Windows desktop.
+template: splash
+hero:
+  title: Vindu
+  tagline: Declaratively configure your Windows desktop with YAML. Apps, settings and WSL, applied in one command.
+  actions:
+    - text: Get Started
+      link: /vindu/getting-started/introduction/
+      icon: right-arrow
+      variant: primary
+    - text: Reference
+      link: /vindu/reference/config-file/
+      variant: secondary
+    - text: GitHub
+      link: https://github.com/lmrisdal/vindu
+      icon: external
+      variant: minimal
+---
+
+import { LinkButton, Steps } from "@astrojs/starlight/components";
+
+<div class="home-grid">
+
+```yaml title="vindu.yaml"
+packages:
+  Git.Git: true
+settings:
+  taskbar:
+    alignment: left
+  explorer:
+    showFileExtensions: true
+    showHidden: true
+```
+
+```text title="vindu plan"
+  + package Git.Git: install
+  ~ settings.taskbar.alignment: center -> left
+  ~ settings.explorer.showHidden: false -> true
+
+3 to change, 1 already ok, 0 failed
+```
+
+</div>
+
+<div class="home-features">
+
+**Apps** Installed with winget, from the winget repository or the Microsoft Store.
+
+**Windows settings** Over 150 options, named the way the Settings app names them.
+
+**WSL** Distros, `.wslconfig`, `wsl.conf`, your user, apt packages and setup scripts.
+
+**Plan, then apply** See every difference first; `apply` changes only what doesn't match.
+
+</div>
+
+## Quick start
+
+<Steps>
+
+1. <LinkButton href="https://github.com/lmrisdal/vindu/releases/latest" icon="download" iconPlacement="start">Download</LinkButton>
+
+2. Save a config as `vindu.yaml`, like the one above.
+
+3. See what would change, then apply it:
+
+   ```powershell
+   vindu plan
+   vindu apply
+   ```
+
+</Steps>
+
+More options, such as the portable exe and unattended installs, are in
+[Installation](/vindu/getting-started/installation/).

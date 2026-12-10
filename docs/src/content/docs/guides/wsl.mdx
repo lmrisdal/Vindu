@@ -1,0 +1,97 @@
+---
+title: Setting Up WSL
+description: Install WSL and distros, and set each distro up with a user, packages and scripts.
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+The `wsl` section installs Windows Subsystem for Linux and the distros you list, sets the default
+distro, and manages `%USERPROFILE%\.wslconfig`. Inside each distro it can create your user, set
+`/etc/wsl.conf` values, install apt packages and run your own setup scripts.
+
+```yaml
+wsl:
+  distros:
+    Ubuntu-24.04:
+      user: me
+      enableSystemd: true
+      apt:
+        git: true
+        build-essential: true
+      scripts:
+        10-setup: wsl/setup.sh
+  defaultDistro: Ubuntu-24.04
+  config:
+    memory: 8GB
+    networkingMode: mirrored
+```
+
+See the [WSL reference](/vindu/reference/wsl/) for every option.
+
+## On a fresh machine
+
+<Steps>
+
+1. Run `vindu plan`. Everything inside a distro shows up as happening after the distro is
+   installed, since there is nothing to check yet.
+
+2. Run `vindu apply`. Installing WSL itself asks for admin rights and may need a restart.
+
+3. If Windows asks you to restart, restart and run `vindu apply` again. It picks up where it
+   stopped: installs the distros, then sets each one up.
+
+</Steps>
+
+Distro names are the ones `wsl --list --online` shows, such as `Ubuntu-24.04` or `Debian`.
+
+## Inside a distro
+
+For each distro, Vindu works through these steps in order, running commands as root with
+`wsl --exec`:
+
+1. **`user`**: creates the user if it's missing, adds it to the `sudo` or `wheel` group, and makes
+   it the user `wsl` logs in as.
+2. **`/etc/wsl.conf`**: `enableSystemd`, `enableInterop`, `enableWindowsPath`, `enableAutomount`,
+   `hostname`, and anything else under `wslConf`.
+3. **`apt`**: installs missing packages. Debian-based distros only.
+4. **`scripts`**: runs your scripts in name order.
+
+<Aside type="caution">
+  A user Vindu creates has no password. Set one to use `sudo`:
+
+```powershell
+wsl -d Ubuntu-24.04 -u root passwd me
+```
+
+</Aside>
+
+## Scripts
+
+Scripts cover anything Vindu has no option for: dotfiles, language toolchains, repositories to
+clone.
+
+```yaml
+scripts:
+  10-setup: wsl/setup.sh
+  20-root: { path: wsl/root.sh, user: root }
+```
+
+- Paths are relative to the config file that lists them.
+- Scripts run in name order, which is why a numeric prefix is handy.
+- A script runs as the distro's `user` unless it says `user: root` (or another user).
+- Vindu keeps a copy of each script that ran in `/var/lib/vindu/scripts` inside the distro, and
+  runs it again whenever the file differs. Write scripts that are safe to run more than once.
+
+## Restarting WSL
+
+`.wslconfig` and `wsl.conf` changes take effect when WSL restarts. Either:
+
+- pass `--restart-wsl` to `apply`. Vindu restarts a distro before running its packages and scripts
+  so they see the new `wsl.conf`, and shuts WSL down at the end. This closes every open WSL shell,
+  including one Vindu was started from.
+- or run `wsl --shutdown` yourself when it suits you.
+
+<Aside>
+  `vindu plan` runs read-only commands inside installed distros (`cat`, `id`, `dpkg-query`) to
+  check them, which starts a distro that was stopped.
+</Aside>

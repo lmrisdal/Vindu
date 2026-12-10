@@ -1,0 +1,104 @@
+---
+title: Your First Config
+description: Write a vindu.yaml, preview the changes and apply them.
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+<Steps>
+
+1. **Create `vindu.yaml`**
+
+   Make a folder for your config, for example a Git repository, and create `vindu.yaml` in it:
+
+   ```yaml
+   # yaml-language-server: $schema=https://raw.githubusercontent.com/lmrisdal/vindu/main/schema.json
+
+   packages:
+     Git.Git: true
+     Microsoft.WindowsTerminal: true
+
+   settings:
+     taskbar:
+       alignment: left
+       showWidgets: false
+     explorer:
+       showFileExtensions: true
+       launchTo: thisPc
+     mouse:
+       acceleration: false
+   ```
+
+   The first line connects the file to Vindu's JSON schema, so editors that support it complete
+   option names and values and flag typos. In VS Code this needs the
+   [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml) by Red
+   Hat.
+
+2. **Preview the changes**
+
+   In the same folder, run:
+
+   ```powershell
+   vindu plan
+   ```
+
+   Vindu checks every item and prints the ones that differ:
+
+   ```
+     + package Microsoft.WindowsTerminal: install
+     ~ settings.taskbar.alignment: center -> left
+     ~ settings.explorer.launchTo: home -> thisPc
+
+   3 to change, 4 already ok, 0 failed
+   ```
+
+   | Mark | Meaning                                  |
+   | ---- | ---------------------------------------- |
+   | `+`  | Will be added                            |
+   | `~`  | Will change, shown as `current -> desired` |
+   | `=`  | Already matches (only shown with `-v`)   |
+   | `!`  | Could not be checked, with the reason    |
+
+   Nothing on the machine changes during `plan`.
+
+3. **Apply**
+
+   ```powershell
+   vindu apply
+   ```
+
+   Vindu prints the same list while it makes each change, then refreshes what needs refreshing,
+   such as the mouse settings, so most changes show up right away. Run
+   `vindu plan` again afterwards and it reports nothing to change.
+
+</Steps>
+
+<Aside type="note">
+  A few File Explorer settings only show up once Explorer restarts. Pass `--restart-explorer` to
+  `apply` to restart it at the end when one of them changed. Some options, such as text size, need
+  you to sign out; their descriptions in the reference say so.
+</Aside>
+
+## Finding options
+
+Settings are grouped by area, `settings.<area>.<option>`, and named after the labels in the
+Windows Settings app. Booleans are positive (`showHidden`, `enableGameMode`), and options with more
+than two choices take a named value (`launchTo: thisPc`).
+
+- The [configuration reference](/vindu/reference/config-file/) lists every section and option.
+- [`examples/vindu.yaml`](https://github.com/lmrisdal/vindu/blob/main/examples/vindu.yaml) uses
+  every option once, with its Windows default in a comment.
+
+Unknown keys are an error, so a misspelled option is reported instead of silently ignored.
+
+## Where the config lives
+
+`vindu` reads `vindu.yaml` in the current folder. To use another file, pass `-c` or set
+`VINDU_CONFIG`:
+
+```powershell
+vindu plan -c C:\Users\me\dotfiles\desktop.yaml
+$env:VINDU_CONFIG = "C:\Users\me\dotfiles\desktop.yaml"
+```
+
+As a config grows, split it into several files with [`imports`](/vindu/guides/splitting-config/).

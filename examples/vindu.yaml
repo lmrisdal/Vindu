@@ -207,7 +207,7 @@ wsl:
       user: me # created if missing (no password yet), made the default user
       enableSystemd: true # /etc/wsl.conf; takes effect after the distro restarts; already on in current Ubuntu and Debian images
       enableInterop: true # run Windows programs from Linux; default: true
-      enableWindowsPath: false # add the Windows PATH to $PATH; default: true
+      enableWindowsPath: true # add the Windows PATH to $PATH; default: true
       enableAutomount: true # mount Windows drives under /mnt; default: true
       hostname: devbox # default: the Windows computer name
       wslConf: # any other /etc/wsl.conf value, by section and key
@@ -225,10 +225,10 @@ wsl:
     processors: 4 # default: all
     swap: 4GB # 0 turns swap off; default: a quarter of memory
     defaultVhdSize: 1TB # for new distros; default: 1TB
-    enableSparseVhd: true # for new distros; default: false
-    autoMemoryReclaim: gradual # disabled, gradual or dropCache
+    enableSparseVhd: false # for new distros; default: false
+    autoMemoryReclaim: dropCache # disabled, gradual or dropCache; default: dropCache
     idleTimeout: 60000 # milliseconds; default: 60000
-    networkingMode: mirrored # nat, mirrored, virtioProxy or none; default: nat
+    networkingMode: nat # nat, mirrored, virtioProxy or none; default: nat
     enableDnsTunneling: true # default: true
     enableFirewall: true # default: true
     enableAutoProxy: true # default: true

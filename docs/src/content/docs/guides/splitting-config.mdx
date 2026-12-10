@@ -1,0 +1,49 @@
+---
+title: Splitting the Config
+description: Use imports to spread a config over several files.
+---
+
+A config can pull in other files with `imports`. Paths are relative to the file that lists them,
+and a folder imports every `.yaml` and `.yml` file in it.
+
+```yaml title="vindu.yaml"
+imports:
+  - ./apps/dev.yaml
+  - ./desktop
+```
+
+A layout that works well is one file per topic, plus one top-level file per machine that imports
+the shared parts:
+
+```
+dotfiles/
+  laptop.yaml        # imports: [./common, ./apps/dev.yaml]
+  gaming-pc.yaml     # imports: [./common, ./apps/games.yaml]
+  common/
+    explorer.yaml
+    taskbar.yaml
+    privacy.yaml
+  apps/
+    dev.yaml
+    games.yaml
+```
+
+```powershell
+vindu apply -c laptop.yaml
+```
+
+## How files are merged
+
+All files are merged into one config, key by key, before anything is checked:
+
+- One file can add `packages` and `settings.explorer`, another more `packages` and
+  `settings.mouse`. They all end up in one `packages` map and one `settings` section.
+- Keys match regardless of case.
+- Registry paths match however the hive is spelled, so `HKCU\Software\Foo` and
+  `HKEY_CURRENT_USER\Software\Foo` are the same key.
+- If two files give the same option different values, Vindu stops and names both files. Giving
+  the same value twice is fine.
+- A file imported more than once is loaded once. An import cycle is an error.
+
+Script paths in a `wsl` section are relative to the file that lists them, so a file and its
+scripts can move together.

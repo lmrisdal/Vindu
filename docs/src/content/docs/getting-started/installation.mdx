@@ -1,0 +1,73 @@
+---
+title: Installation
+description: Install Vindu with the setup wizard or use the portable exe.
+---
+
+import { Steps } from "@astrojs/starlight/components";
+
+Each release on the [Releases page](https://github.com/lmrisdal/vindu/releases) has two files:
+
+- `vindu-setup-<version>.exe`: the setup wizard.
+- `vindu-<version>-portable.exe`: Vindu on its own, nothing to install.
+
+## Setup wizard
+
+<Steps>
+
+1. Download `vindu-setup-<version>.exe` and run it.
+
+2. Vindu installs for your user only, into `%LOCALAPPDATA%\Programs\vindu`, and adds that folder
+   to your user `PATH`. No admin rights are needed.
+
+3. Open a new terminal, so it picks up the new `PATH`, and check that it works:
+
+   ```powershell
+   vindu --version
+   ```
+
+</Steps>
+
+For an unattended install, pass `/S`:
+
+```powershell
+.\vindu-setup-<version>.exe /S
+```
+
+### Uninstall
+
+Uninstall Vindu from **Settings > Apps > Installed apps**. This removes the program and its `PATH`
+entry. Changes Vindu made to your machine stay as they are.
+
+## Portable exe
+
+Download `vindu-<version>-portable.exe`, rename it to `vindu.exe` if you like, and run it from
+wherever you saved it:
+
+```powershell
+.\vindu.exe plan -c vindu.yaml
+```
+
+## Running from WSL
+
+`vindu.exe` is a Windows program, but WSL can start it directly through interop. It then runs on
+Windows as your user, so you can keep your config in a WSL folder:
+
+```bash
+vindu.exe plan -c "$(wslpath -w ~/dotfiles/vindu.yaml)"
+```
+
+Pass Windows paths (`wslpath -w`) for `-c`; Vindu resolves imports and script paths relative to the
+config file.
+
+## Building from source
+
+Vindu targets Windows only and is cross-compiled from Linux or WSL with mingw-w64:
+
+```bash
+sudo apt install build-essential mingw-w64
+rustup target add x86_64-pc-windows-gnu
+cargo build --release
+```
+
+The result is `target/x86_64-pc-windows-gnu/release/vindu.exe`. To build the setup wizard as well,
+install `nsis` and run `scripts/build-installer.sh`, which writes `dist/vindu-setup-<version>.exe`.

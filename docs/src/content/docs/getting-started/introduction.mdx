@@ -1,0 +1,60 @@
+---
+title: Introduction
+description: What Vindu does and how it works.
+---
+
+Vindu sets up a Windows desktop from a YAML file. You describe the machine you want, the apps,
+Windows settings and WSL distros, and Vindu makes the real machine match.
+
+```yaml
+packages:
+  Git.Git: true
+  Microsoft.VisualStudioCode: true
+settings:
+  taskbar:
+    alignment: left
+  explorer:
+    showFileExtensions: true
+    showHidden: true
+  mouse:
+    acceleration: false
+```
+
+## How it works
+
+Every item in the config is checked against the machine before anything changes:
+
+- `vindu plan` lists what differs and changes nothing.
+- `vindu apply` changes only what differs.
+
+Items that already match are left alone, so running `vindu apply` a second time does nothing. You
+can keep the config in a Git repository and apply it to a fresh install, or run it again after
+changing a setting by hand to put it back.
+
+```
+  + package Microsoft.VisualStudioCode: install
+  ~ settings.explorer.showHidden: false -> true
+
+2 to change, 4 already ok, 0 failed
+```
+
+## What it manages
+
+| Section    | What it covers                                                                                                                     |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `packages` | Apps installed with winget, from the winget repository or the Microsoft Store.                                                     |
+| `settings` | Windows settings, grouped and named like the pages of the Settings app: taskbar, Start, File Explorer, mouse, privacy and more.   |
+| `registry` | Raw registry values, for anything `settings` doesn't cover.                                                                        |
+| `wsl`      | Windows Subsystem for Linux: distros, `.wslconfig`, and inside each distro its user, `wsl.conf`, apt packages and setup scripts. |
+| `imports`  | Other config files to merge in, so a config can be split by topic or shared between machines.                                      |
+
+Vindu only manages what the config lists. Leaving an option out means Vindu doesn't touch it; it
+does not reset it to the Windows default.
+
+## Requirements
+
+- Windows 11. Option names follow the Windows 11 Settings app.
+- [winget](https://learn.microsoft.com/windows/package-manager/winget/) for `packages`. It comes
+  with current versions of Windows as App Installer.
+- Admin rights only for the few machine-wide options (their descriptions say so) and for
+  installing WSL itself.

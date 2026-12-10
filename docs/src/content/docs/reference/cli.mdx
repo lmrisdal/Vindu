@@ -1,0 +1,64 @@
+---
+title: Command Line
+description: The vindu commands and their options.
+---
+
+```
+vindu <command> [options]
+```
+
+## `vindu plan`
+
+Shows what `apply` would change, without changing anything.
+
+| Option                | Description                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------- |
+| `-c, --config <file>` | Config file to use. Default: `vindu.yaml`, or the `VINDU_CONFIG` environment variable. |
+| `-v, --verbose`       | Also list items that already match.                                                 |
+
+Each line starts with a mark:
+
+| Mark | Meaning                                       |
+| ---- | --------------------------------------------- |
+| `+`  | Will be added                                 |
+| `~`  | Will change, shown as `current -> desired`    |
+| `=`  | Already matches (with `-v`)                   |
+| `!`  | Could not be checked; the reason follows      |
+
+The last line counts the items: `3 to change, 42 already ok, 0 failed`.
+
+## `vindu apply`
+
+Changes the machine to match the config. Takes the same options as `plan`, and:
+
+| Option               | Description                                                                                                                                      |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--restart-explorer` | Restart Explorer at the end if an Explorer setting changed.                                                                                      |
+| `--restart-wsl`      | Shut down WSL at the end if a WSL setting changed, so it takes effect. This closes every open WSL shell, including the one Vindu may have been started from. |
+
+One item failing doesn't stop the run: Vindu reports it and moves on to the next.
+
+## `vindu schema`
+
+Prints the JSON schema for the config file, for editor autocomplete:
+
+```powershell
+vindu schema > schema.json
+```
+
+The schema for the `main` branch is also at
+`https://raw.githubusercontent.com/lmrisdal/vindu/main/schema.json`. See
+[Your First Config](/vindu/getting-started/first-config/) for how to use it.
+
+## Other options
+
+| Option          | Description                |
+| --------------- | -------------------------- |
+| `-h, --help`    | Show help for a command.   |
+| `-V, --version` | Show the Vindu version.    |
+
+## Exit code
+
+`plan` and `apply` exit with `0` when nothing failed and `1` when any item could not be checked
+or changed. A config that can't be loaded (a YAML error, an unknown option, a conflict between
+imported files) is also exit code `1`, and nothing is checked.
