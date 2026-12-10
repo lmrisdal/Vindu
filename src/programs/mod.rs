@@ -6,9 +6,11 @@
 //! de-duplicated and removed (when the program leaves the config) the same
 //! way as anything in `packages`; its own settings come after it.
 
+pub mod edge;
 pub mod git;
 pub mod gitconfig;
 pub mod jsonc;
+pub mod onedrive;
 pub mod windows_terminal;
 
 use std::borrow::Cow;
@@ -25,8 +27,12 @@ use crate::resource::Resource;
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Programs {
+    /// Removes Microsoft Edge, which comes with Windows, or installs it again.
+    pub edge: Option<edge::Edge>,
     /// Installs Git and sets its global settings in `~/.gitconfig`.
     pub git: Option<git::Git>,
+    /// Removes Microsoft OneDrive, which comes with Windows, or installs it again.
+    pub one_drive: Option<onedrive::OneDrive>,
     /// Installs Windows Terminal and sets its options in `settings.json`.
     pub windows_terminal: Option<windows_terminal::WindowsTerminal>,
 }
@@ -86,6 +92,7 @@ fn wanted(
         spec: spec.clone(),
         install: enable,
         from: format!("programs.{name}"),
+        uninstaller: None,
     });
     Some(spec)
 }
@@ -96,8 +103,14 @@ pub fn resources(
     packages: &mut Vec<Wanted>,
     out: &mut Vec<Box<dyn Resource>>,
 ) -> Result<()> {
+    if let Some(edge) = &programs.edge {
+        edge::resources(edge, packages);
+    }
     if let Some(git) = &programs.git {
         git::resources(git, packages, out)?;
+    }
+    if let Some(onedrive) = &programs.one_drive {
+        onedrive::resources(onedrive, packages);
     }
     if let Some(terminal) = &programs.windows_terminal {
         windows_terminal::resources(terminal, packages, out)?;

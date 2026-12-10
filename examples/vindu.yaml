@@ -26,6 +26,8 @@ packages:
 # and manages its settings; false uninstalls it. Dropping a program that vindu
 # installed uninstalls it too.
 programs:
+  edge:
+    enable: false # false removes Edge with its own uninstaller (needs admin), true installs it again
   git:
     enable: true
     package: winget:Git.Git # manager:id, e.g. scoop:git, or none to only manage settings; default: winget:Git.Git
@@ -37,6 +39,8 @@ programs:
     extraConfig: # any other setting, by its full git config name
       core.longpaths: true
       url.git@github.com:.insteadOf: https://github.com/
+  oneDrive:
+    enable: false # false removes OneDrive, keeping the OneDrive folder; true installs it again
   windowsTerminal: # its settings need Terminal to have been started once
     enable: true
     package: winget:Microsoft.WindowsTerminal # or scoop:extras/windows-terminal, or none; default: winget:Microsoft.WindowsTerminal

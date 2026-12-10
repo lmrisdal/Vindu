@@ -438,6 +438,19 @@
         }
       ]
     },
+    "Edge": {
+      "type": "object",
+      "properties": {
+        "enable": {
+          "description": "`true` installs Edge (with winget) if it is missing. `false` removes\nit with its own uninstaller, including its browsing data. Needs\nadmin to remove.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "enable"
+      ]
+    },
     "Explorer": {
       "type": "object",
       "properties": {
@@ -1298,6 +1311,19 @@
       },
       "additionalProperties": false
     },
+    "OneDrive": {
+      "type": "object",
+      "properties": {
+        "enable": {
+          "description": "`true` installs OneDrive (with winget) if it is missing. `false`\nremoves it with its own uninstaller; the OneDrive folder and its\nfiles stay. Needs admin to remove a copy installed for all users.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "enable"
+      ]
+    },
     "OneScreen": {
       "type": "string",
       "enum": [
@@ -1518,11 +1544,33 @@
       "description": "Apps that vindu installs and configures, keyed by program.",
       "type": "object",
       "properties": {
+        "edge": {
+          "description": "Removes Microsoft Edge, which comes with Windows, or installs it again.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Edge"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "git": {
           "description": "Installs Git and sets its global settings in `~/.gitconfig`.",
           "anyOf": [
             {
               "$ref": "#/$defs/Git"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "oneDrive": {
+          "description": "Removes Microsoft OneDrive, which comes with Windows, or installs it again.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OneDrive"
             },
             {
               "type": "null"

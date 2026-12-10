@@ -122,6 +122,9 @@ pub struct Wanted {
     pub install: bool,
     /// Where the config asks for it, for error messages, e.g. `programs.git`.
     pub from: String,
+    /// Removes it instead of the package manager's uninstall, for apps that
+    /// come with Windows (Edge, OneDrive). Only used when `install` is false.
+    pub uninstaller: Option<fn() -> Box<dyn Resource>>,
 }
 
 const SCOOP_ENABLE: &str = "packages.scoop.enable";
@@ -135,6 +138,7 @@ pub fn wanted(packages: &Packages) -> Vec<Wanted> {
             spec: Spec::Scoop("scoop".into()),
             install: scoop.enable,
             from: SCOOP_ENABLE.into(),
+            uninstaller: None,
         });
     }
     let sections = [
@@ -156,6 +160,7 @@ pub fn wanted(packages: &Packages) -> Vec<Wanted> {
                 spec: spec(id.clone()),
                 install,
                 from: format!("packages.{section}[\"{id}\"]"),
+                uninstaller: None,
             });
         }
     }
@@ -240,7 +245,10 @@ fn add_wanted(
             }
             continue;
         }
-        out.push(want.spec.clone().resource(want.install, false));
+        match want.uninstaller {
+            Some(uninstaller) if !want.install => out.push(uninstaller()),
+            _ => out.push(want.spec.clone().resource(want.install, false)),
+        }
         listed.insert(key, want);
     }
     Ok(())
@@ -305,6 +313,7 @@ mod wanted_tests {
             spec,
             install,
             from: from.into(),
+            uninstaller: None,
         }
     }
 
