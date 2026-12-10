@@ -18,6 +18,7 @@ pub mod power;
 pub mod privacy;
 pub mod region;
 pub mod search;
+pub mod sound;
 pub mod start;
 pub mod system;
 pub mod taskbar;
@@ -72,6 +73,8 @@ pub struct Settings {
     pub region: Option<region::Region>,
     /// Search settings: web results, search history, highlights.
     pub search: Option<search::Search>,
+    /// Sound: default devices, sound scheme, communications.
+    pub sound: Option<sound::Sound>,
     /// Start menu.
     pub start: Option<start::Start>,
     /// System: clipboard, storage, and other System pages.
@@ -160,6 +163,7 @@ fn area_resources(settings: &Settings, out: &mut Resources) -> Result<()> {
         privacy,
         region,
         search,
+        sound,
         start,
         system,
         taskbar,

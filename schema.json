@@ -91,6 +91,13 @@
             "null"
           ]
         },
+        "monoAudio": {
+          "description": "Audio > \"Mono audio\": combine left and right channels into one.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "mouseKeys": {
           "description": "Mouse > \"Mouse keys\": move the pointer with the numeric keypad.",
           "type": [
@@ -226,6 +233,30 @@
         "always",
         "whenFull",
         "never"
+      ]
+    },
+    "CommunicationsActivity": {
+      "oneOf": [
+        {
+          "description": "\"Mute all other sounds\".",
+          "type": "string",
+          "const": "muteOthers"
+        },
+        {
+          "description": "\"Reduce the volume of other sounds by 80%\".",
+          "type": "string",
+          "const": "reduceBy80"
+        },
+        {
+          "description": "\"Reduce the volume of other sounds by 50%\".",
+          "type": "string",
+          "const": "reduceBy50"
+        },
+        {
+          "description": "\"Do nothing\".",
+          "type": "string",
+          "const": "doNothing"
+        }
       ]
     },
     "ConfValue": {
@@ -2180,6 +2211,17 @@
             }
           ]
         },
+        "sound": {
+          "description": "Sound: default devices, sound scheme, communications.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sound"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "start": {
           "description": "Start menu.",
           "anyOf": [
@@ -2246,6 +2288,76 @@
         {
           "type": "string"
         }
+      ]
+    },
+    "Sound": {
+      "type": "object",
+      "properties": {
+        "communicationsActivity": {
+          "description": "Sound control panel > Communications: \"When Windows detects\ncommunications activity\". Windows default: `reduceBy80`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommunicationsActivity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "communicationsInputDevice": {
+          "description": "Input device: \"Use as default for communications\", used by calling\napps. Full name, as for `outputDevice`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "communicationsOutputDevice": {
+          "description": "Output device: \"Use as default for communications\", used by calling\napps. Full name, as for `outputDevice`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "inputDevice": {
+          "description": "Input: \"Choose a device for speaking or recording\" (a device's \"Use\nas default for audio\"). Full name, as for `outputDevice`, e.g.\n`Microphone (USB Audio)`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outputDevice": {
+          "description": "Output: \"Choose where to play sound\" (a device's \"Use as default for\naudio\"). Use the device's full name: the two lines Settings shows,\nthe second in parentheses, e.g. `Speakers (EDIFIER M60)` for a\ndevice listed as \"Speakers\" over \"EDIFIER M60\". The device must be\nconnected; if it isn't found, the error lists the connected names.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "playStartupSound": {
+          "description": "Sound control panel > Sounds: \"Play Windows Startup sound\".\nMachine-wide (HKLM): needs vindu to run as administrator.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "soundScheme": {
+          "description": "Sound control panel > Sounds: \"Sound Scheme\". Windows default:\n`windowsDefault`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SoundScheme"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "SoundScheme": {
+      "type": "string",
+      "enum": [
+        "windowsDefault",
+        "noSounds"
       ]
     },
     "Start": {

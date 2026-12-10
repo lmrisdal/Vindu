@@ -47,6 +47,8 @@ pub struct Accessibility {
     /// Mouse > Mouse keys > "Keyboard shortcut for Mouse keys"
     /// (left Alt + left Shift + Num Lock).
     pub mouse_keys_shortcut: Option<bool>,
+    /// Audio > "Mono audio": combine left and right channels into one.
+    pub mono_audio: Option<bool>,
 }
 
 pub fn resources(accessibility: &Accessibility, out: &mut Resources) -> Result<()> {
@@ -149,6 +151,15 @@ pub fn resources(accessibility: &Accessibility, out: &mut Resources) -> Result<(
                 value,
             }));
         }
+    }
+    if let Some(on) = accessibility.mono_audio {
+        dword(
+            out,
+            r"HKCU\Software\Microsoft\Multimedia\Audio",
+            "AccessibilityMonoMixState",
+            flag(on),
+            &[],
+        )?;
     }
     if let Some(on) = accessibility.underline_access_keys {
         out.push(Box::new(SpiToggle::new(
@@ -257,16 +268,17 @@ mod tests {
              dismissNotificationsAfter: 15\n    textCursorThickness: 2\n    textSize: 125\n    \
              stickyKeysShortcut: false\n    filterKeysShortcut: false\n    \
              toggleKeysShortcut: false\n    underlineAccessKeys: true\n    \
-             mouseKeys: false\n    mouseKeysShortcut: false\n",
+             mouseKeys: false\n    mouseKeysShortcut: false\n    monoAudio: true\n",
         )
         .unwrap();
         assert_eq!(a.animation_effects, Some(false));
         assert_eq!(a.dismiss_notifications_after, Some(15));
         assert_eq!(a.text_size, Some(125));
         assert_eq!(a.mouse_keys_shortcut, Some(false));
+        assert_eq!(a.mono_audio, Some(true));
         let mut out = Resources::new();
         resources(&a, &mut out).unwrap();
-        assert_eq!(out.len(), 11);
+        assert_eq!(out.len(), 12);
     }
 
     #[test]

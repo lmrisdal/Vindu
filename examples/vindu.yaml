@@ -178,6 +178,7 @@ settings:
     underlineAccessKeys: false # default: false
     mouseKeys: false # default: false
     mouseKeysShortcut: true # left Alt + left Shift + Num Lock; default: true
+    monoAudio: false # default: false
   multitasking:
     snapWindows: true # default: true
     showSnapLayoutsOnMaximizeButton: true # default: true
@@ -223,6 +224,14 @@ settings:
     sleepButtonAction: sleep # same choices
     sleepButtonActionOnBattery: sleep
     energySaverAt: 20 # battery percent, 1-100, or never
+  sound:
+    outputDevice: Speakers (Realtek(R) Audio) # "default for audio"; full name: both lines Settings shows, "Name (Device)"; must be connected
+    communicationsOutputDevice: Headphones (USB Headset) # "default for communications"
+    inputDevice: Microphone (USB Audio) # "default for audio"
+    communicationsInputDevice: Microphone (USB Headset) # "default for communications"
+    soundScheme: windowsDefault # windowsDefault or noSounds; default: windowsDefault
+    playStartupSound: true # HKLM, needs admin; default: true
+    communicationsActivity: reduceBy80 # muteOthers, reduceBy80, reduceBy50 or doNothing; default: reduceBy80
   system:
     enableClipboardHistory: false # default: false
     syncClipboardAcrossDevices: false # default: false
