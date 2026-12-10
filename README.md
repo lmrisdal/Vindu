@@ -6,7 +6,8 @@ does nothing.
 
 ```yaml
 packages:
-  Git.Git: true
+  winget:
+    Git.Git: true
 settings:
   mouse:
     acceleration: false
@@ -15,13 +16,14 @@ settings:
 ```
 
 ```
-vindu plan  -c vindu.yaml   # show what would change, change nothing
-vindu apply -c vindu.yaml   # make the machine match
-vindu schema > schema.json  # JSON schema for editor autocomplete
+vindu plan  -c vindu.yaml    # show what would change, change nothing
+vindu apply -c vindu.yaml    # make the machine match
+vindu forget winget:Git.Git # keep a package vindu installed when it leaves the config
+vindu schema > schema.json   # JSON schema for editor autocomplete
 ```
 
 `plan` output: `+` will be added, `~` will change (`current -> desired`),
-`!` could not be checked. Pass `-v` to also list items that already match.
+`-` will be removed, `!` could not be checked. Pass `-v` to also list items that already match.
 
 See [examples/vindu.yaml](examples/vindu.yaml) for every option. `settings` covers
 these areas, named after the Windows Settings pages: `personalization`,
@@ -81,7 +83,7 @@ imports:
 ```
 
 All files are merged into one config, key by key: one file can add
-`packages` and `settings.explorer`, another more packages and
+`packages.winget` and `settings.explorer`, another more packages and
 `settings.mouse`. Keys match regardless of case, and registry paths match
 however the hive is spelled (`HKCU` or `HKEY_CURRENT_USER`). If two files give
 the same setting different values, vindu stops and names both files. A file imported more than once is loaded once; import cycles
@@ -135,15 +137,15 @@ scripts/build-installer.sh     # -> dist/vindu-setup-<version>.exe
 | `src/modules.rs` | Turns the config into resources |
 | `src/resource.rs` | The `Resource` trait: `check` and `apply` |
 | `src/tweaks.rs` | `tweaks`: options without a Settings page, and how they map to resources |
+| `src/programs/` | `programs`: apps vindu installs and configures, one file per program |
 | `src/services.rs` | Service startup type resource |
 | `src/registry.rs` | Registry resources: a value, a value or key that must not exist, some bits of a DWORD |
-| `src/winget.rs` | winget package resource (one `winget export` to check all) |
+| `src/packages/` | `packages`: winget and Store apps (one `winget export` to check all) and scoop buckets and apps |
 | `src/wsl/` | WSL: installing WSL and distros, `.wslconfig`, and the user, `wsl.conf`, apt packages and scripts inside each distro |
 | `src/effects.rs` | Things to run once after applying (mouse refresh, Explorer restart) |
 
 ## Not done yet
 
-- `prune`: remove things that were dropped from the config (needs a state file)
 - `update`: upgrade managed packages
 - More modules: files and symlinks, optional features, removing built-in apps
 - Settings that need binary registry values (Do not disturb, Start folders,

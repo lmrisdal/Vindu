@@ -7,15 +7,13 @@
 //! on its own, then all files are merged as plain YAML (see [`Merger`]) and the
 //! result is deserialized once more.
 
-use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
-use serde::de::{self, MapAccess, Visitor};
-use serde::{Deserialize, Deserializer};
+use schemars::JsonSchema;
+use serde::Deserialize;
 use serde_norway::{Mapping, Value};
 
 pub use crate::settings::Settings;
@@ -29,11 +27,16 @@ pub struct Config {
     #[serde(default)]
     pub imports: Vec<String>,
 
-    /// Apps to install with winget, keyed by winget package id (e.g.
-    /// `Git.Git`, or a Store id like `9PFXXSHC64H3`). The value is `true`, or
-    /// options such as `{ source: msstore }`.
+    /// Apps to install, one map per package manager: `winget`, `msstore`
+    /// (the Microsoft Store, through winget) and `scoop`.
     #[serde(default)]
-    pub packages: BTreeMap<String, Package>,
+    pub packages: crate::packages::Packages,
+
+    /// Apps that vindu installs and configures, keyed by program. Each has
+    /// `enable`: `true` installs the program and manages its settings,
+    /// `false` uninstalls it.
+    #[serde(default)]
+    pub programs: crate::programs::Programs,
 
     /// Windows settings.
     #[serde(default)]
@@ -59,68 +62,6 @@ pub struct Config {
     /// Windows Subsystem for Linux: installs WSL, its distros, and its
     /// settings.
     pub wsl: Option<crate::wsl::Wsl>,
-}
-
-/// A winget package to install.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Package {
-    /// winget source, e.g. `winget` or `msstore`.
-    pub source: Option<String>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct PackageOptions {
-    /// winget source, e.g. `winget` or `msstore`.
-    source: Option<String>,
-}
-
-impl<'de> Deserialize<'de> for Package {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct PackageVisitor;
-
-        impl<'de> Visitor<'de> for PackageVisitor {
-            type Value = Package;
-
-            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-                f.write_str("`true` or package options such as `{ source: msstore }`")
-            }
-
-            fn visit_bool<E: de::Error>(self, install: bool) -> Result<Package, E> {
-                if install {
-                    Ok(Package::default())
-                } else {
-                    Err(E::custom(
-                        "`false` (uninstall) is not supported yet; remove the package instead",
-                    ))
-                }
-            }
-
-            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Package, A::Error> {
-                let options =
-                    PackageOptions::deserialize(de::value::MapAccessDeserializer::new(map))?;
-                Ok(Package {
-                    source: options.source,
-                })
-            }
-        }
-
-        deserializer.deserialize_any(PackageVisitor)
-    }
-}
-
-impl JsonSchema for Package {
-    fn schema_name() -> Cow<'static, str> {
-        "Package".into()
-    }
-
-    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
-        let options = generator.subschema_for::<PackageOptions>();
-        json_schema!({
-            "description": "`true` to install, or package options.",
-            "oneOf": [{ "const": true }, options]
-        })
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -387,7 +328,7 @@ fn show_value(value: &Value) -> String {
     serde_json::to_string(value).unwrap_or_else(|_| format!("{value:?}"))
 }
 
-/// `settings.mouse.acceleration`, `packages["Git.Git"]`, `registry["HKCU\X"].Y`.
+/// `settings.mouse.acceleration`, `packages.winget["Git.Git"]`, `registry["HKCU\X"].Y`.
 fn show_path(at: &[String]) -> String {
     let mut out = String::new();
     for segment in at {
@@ -434,6 +375,7 @@ pub fn json_schema() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::packages::Bucket;
     use crate::settings::explorer::LaunchTo;
 
     #[test]
@@ -441,8 +383,18 @@ mod tests {
         let cfg = Config::parse(
             r#"
 packages:
-  Git.Git: true
-  9PFXXSHC64H3: { source: msstore }
+  winget:
+    Git.Git: true
+    Valve.Steam: false
+  msstore:
+    9PFXXSHC64H3: true
+  scoop:
+    enable: true
+    buckets:
+      extras: true
+      mine: https://github.com/example/bucket
+    apps:
+      extras/vlc: true
 settings:
   mouse:
     acceleration: false
@@ -457,11 +409,20 @@ registry:
         )
         .unwrap();
 
-        assert_eq!(cfg.packages["Git.Git"].source, None);
+        let packages = &cfg.packages;
+        assert!(packages.winget["Git.Git"]);
+        assert!(!packages.winget["Valve.Steam"]);
+        assert!(packages.msstore["9PFXXSHC64H3"]);
+        let scoop = packages.scoop.as_ref().unwrap();
+        assert!(scoop.enable);
+        assert_eq!(scoop.buckets["extras"], Bucket::Known(true));
         assert_eq!(
-            cfg.packages["9PFXXSHC64H3"].source.as_deref(),
-            Some("msstore")
+            scoop.buckets["mine"],
+            Bucket::Url("https://github.com/example/bucket".into())
         );
+        assert!(scoop.apps["extras/vlc"]);
+        // enable is required once there is a scoop section.
+        assert!(Config::parse("packages:\n  scoop:\n    apps: { git: true }\n").is_err());
         assert_eq!(cfg.settings.mouse.unwrap().acceleration, Some(false));
         let key = &cfg.registry[r"HKCU\Software\Test"];
         assert_eq!(key["Num"], RegistryData::Dword(1));
@@ -472,21 +433,14 @@ registry:
     fn rejects_unknown_options() {
         assert!(Config::parse("settings:\n  mouse:\n    acceleraton: false\n").is_err());
         assert!(Config::parse("mouse:\n  acceleration: false\n").is_err());
-        assert!(Config::parse("packages:\n  Git.Git: { sauce: winget }\n").is_err());
-    }
-
-    #[test]
-    fn package_false_is_rejected() {
-        let err = format!(
-            "{:#}",
-            Config::parse("packages:\n  Git.Git: false\n").unwrap_err()
-        );
-        assert!(err.contains("not supported yet"), "{err}");
+        // Packages are grouped by package manager.
+        assert!(Config::parse("packages:\n  Git.Git: true\n").is_err());
+        assert!(Config::parse("packages:\n  winget:\n    Git.Git: yes please\n").is_err());
     }
 
     #[test]
     fn empty_config_is_valid() {
-        assert!(Config::parse("{}").unwrap().packages.is_empty());
+        assert!(Config::parse("{}").unwrap().packages.winget.is_empty());
         assert!(Config::parse("# only a comment\n").is_ok());
     }
 
@@ -514,13 +468,13 @@ registry:
                 (
                     "vindu.yaml",
                     "imports: [apps/dev.yaml, desktop, shared.yaml]\n\
-                     packages: { Git.Git: true }\n\
+                     packages: { winget: { Git.Git: true } }\n\
                      settings: { explorer: { showHidden: true } }\n",
                 ),
                 (
                     "apps/dev.yaml",
                     "imports: [../shared.yaml]\n\
-                     packages: { git.git: true, Microsoft.VisualStudioCode: true }\n",
+                     packages: { winget: { git.git: true, Microsoft.VisualStudioCode: true } }\n",
                 ),
                 (
                     "desktop/a.yaml",
@@ -540,7 +494,7 @@ registry:
         );
         let cfg = Config::load(&dir.join("vindu.yaml")).unwrap();
 
-        let ids: Vec<&str> = cfg.packages.keys().map(String::as_str).collect();
+        let ids: Vec<&str> = cfg.packages.winget.keys().map(String::as_str).collect();
         assert_eq!(ids, ["Microsoft.VisualStudioCode", "git.git"]);
         assert_eq!(cfg.registry[r"HKCU\Software\Test"].len(), 1);
         assert_eq!(cfg.settings.mouse.unwrap().acceleration, Some(false));
@@ -608,12 +562,12 @@ registry:
                     "vindu.yaml",
                     "imports: [other.yaml]\n\
                      settings: { mouse: { acceleration: true } }\n\
-                     packages: { Git.Git: true }\n",
+                     packages: { winget: { Git.Git: true } }\n",
                 ),
                 (
                     "other.yaml",
                     "settings: { mouse: { acceleration: false } }\n\
-                     packages: { Git.Git: { source: winget } }\n",
+                     packages: { winget: { Git.Git: false } }\n",
                 ),
             ],
         );
@@ -623,7 +577,7 @@ registry:
             "{err}"
         );
         assert!(
-            err.contains(r#"packages["Git.Git"]: {"source":"winget"} in"#),
+            err.contains(r#"packages.winget["Git.Git"]: false in"#),
             "{err}"
         );
         assert!(
@@ -688,6 +642,9 @@ registry:
             at(&["settings", "mouse", "acceleration"]),
             "settings.mouse.acceleration"
         );
-        assert_eq!(at(&["packages", "Git.Git"]), r#"packages["Git.Git"]"#);
+        assert_eq!(
+            at(&["packages", "winget", "Git.Git"]),
+            r#"packages.winget["Git.Git"]"#
+        );
     }
 }

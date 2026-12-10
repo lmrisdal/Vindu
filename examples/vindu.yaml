@@ -7,10 +7,50 @@
 #   - ./apps.yaml
 #   - ./desktop
 
-# Apps to install with winget, keyed by package id.
+# Apps to install, one map per package manager, keyed by that manager's id.
+# true installs the app, false uninstalls it.
 packages:
-  Git.Git: true
-  9PFXXSHC64H3: { source: msstore } # Raycast, from the Microsoft Store
+  winget:
+    Microsoft.VisualStudioCode: true
+  msstore:
+    9PFXXSHC64H3: true # Raycast, from the Microsoft Store
+  scoop:
+    enable: true # required: true installs scoop, false uninstalls it and every app installed with it
+    buckets:
+      extras: true # a known bucket; or a git URL for any other bucket
+    apps:
+      ripgrep: true
+      extras/vlc: true # bucket/name to install from a specific bucket
+
+# Apps that vindu installs and configures. enable: true installs the program
+# and manages its settings; false uninstalls it. Dropping a program that vindu
+# installed uninstalls it too.
+programs:
+  git:
+    enable: true
+    package: winget:Git.Git # manager:id, e.g. scoop:git, or none to only manage settings; default: winget:Git.Git
+    userName: Your Name
+    userEmail: you@example.com
+    defaultBranch: main
+    editor: code --wait
+    pullRebase: true
+    extraConfig: # any other setting, by its full git config name
+      core.longpaths: true
+      url.git@github.com:.insteadOf: https://github.com/
+  windowsTerminal: # its settings need Terminal to have been started once
+    enable: true
+    package: winget:Microsoft.WindowsTerminal # or scoop:extras/windows-terminal, or none; default: winget:Microsoft.WindowsTerminal
+    defaultProfile: Command Prompt # by name as Terminal shows it, or by GUID
+    startOnUserLogin: false # default: false
+    launchMode: default # default, maximized, fullScreen, focus or maximizedFocus; default: default
+    theme: system # dark, light, system, or a theme from settings.json; default: system
+    copyOnSelect: false # default: false
+    fontFace: Cascadia Mono # for all profiles; default: Cascadia Mono
+    fontSize: 12 # default: 12
+    colorScheme: Campbell # default: Campbell
+    opacity: 100 # 0 to 100; default: 100
+    extraSettings: # any other setting, by its path in settings.json
+      profiles.defaults.bellStyle: none
 
 # Windows settings, grouped by the part of Windows they belong to. Every
 # option is optional; leave out what you don't want vindu to manage.

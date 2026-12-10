@@ -6,7 +6,7 @@
 
 use anyhow::Result;
 
-use crate::winget::Inventory;
+use crate::packages::winget::Inventory;
 
 /// What `check` found.
 pub enum Status {
@@ -14,6 +14,20 @@ pub enum Status {
     Ok,
     /// Needs a change. `from` is `None` when the thing doesn't exist yet.
     Change { from: Option<String>, to: String },
+    /// Needs to be removed; `what` says how (e.g. `uninstall`).
+    Remove { what: String },
+}
+
+/// A package this resource installs or uninstalls, recorded in the state
+/// file so vindu can remove what it installed once it leaves the config.
+pub enum Tracked {
+    /// Recorded when `apply` installs it.
+    Installs(String),
+    /// Forgotten once it is not installed.
+    Removes(String),
+    /// Like `Removes`, for a package uninstalled because it left the config.
+    /// `plan` suggests `vindu forget` to keep it.
+    Dropped(String),
 }
 
 /// Something to do once, after all changes, so that they take effect.
@@ -98,7 +112,7 @@ impl Eq for Effect {}
 /// Shared, lazily loaded state that several resources need.
 #[derive(Default)]
 pub struct Context {
-    inventory: Option<Inventory>,
+    winget: Option<Inventory>,
     /// State shared by the WSL resources.
     pub wsl: crate::wsl::State,
     /// `apply --restart-wsl`: distros may be restarted during the run.
@@ -107,11 +121,11 @@ pub struct Context {
 
 impl Context {
     /// Installed winget packages, loaded on first use.
-    pub fn inventory(&mut self) -> Result<&Inventory> {
-        if self.inventory.is_none() {
-            self.inventory = Some(Inventory::load()?);
+    pub fn winget(&mut self) -> Result<&Inventory> {
+        if self.winget.is_none() {
+            self.winget = Some(Inventory::load()?);
         }
-        Ok(self.inventory.as_ref().unwrap())
+        Ok(self.winget.as_ref().unwrap())
     }
 }
 
@@ -129,5 +143,9 @@ pub trait Resource {
     /// their own (winget installers, `wsl --install`) don't count.
     fn needs_admin(&self) -> bool {
         false
+    }
+    /// The package this resource installs or uninstalls, if any.
+    fn tracked(&self) -> Option<Tracked> {
+        None
     }
 }

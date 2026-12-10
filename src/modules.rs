@@ -1,28 +1,32 @@
 //! Modules turn the config into concrete resources.
 //!
-//! Packages, services and raw registry values map directly; `settings` areas
-//! live in `src/settings/`, one file per area, `tweaks` in `src/tweaks.rs`
-//! and `wsl` in `src/wsl/`.
+//! Services and raw registry values map directly; `packages` live in
+//! `src/packages/`, `programs` in `src/programs/` (their packages go through
+//! `packages`), `settings` areas in `src/settings/`, one file per area,
+//! `tweaks` in `src/tweaks.rs` and `wsl` in `src/wsl/`.
 
 use anyhow::Result;
 
+use crate::packages;
+use crate::programs;
 use crate::registry::RegistryValue;
 use crate::resource::Resource;
 use crate::services::Service;
 use crate::settings;
 use crate::tweaks;
-use crate::winget::WingetPackage;
 use crate::wsl;
 
-pub fn resources(config: &crate::config::Config) -> Result<Vec<Box<dyn Resource>>> {
+pub fn resources(
+    config: &crate::config::Config,
+    state: &crate::state::State,
+) -> Result<Vec<Box<dyn Resource>>> {
     let mut out: Vec<Box<dyn Resource>> = Vec::new();
 
-    for (id, package) in &config.packages {
-        out.push(Box::new(WingetPackage {
-            id: id.clone(),
-            source: package.source.clone(),
-        }));
-    }
+    let mut wanted = packages::wanted(&config.packages);
+    let mut program_settings = Vec::new();
+    programs::resources(&config.programs, &mut wanted, &mut program_settings)?;
+    packages::resources(&config.packages, wanted, state.packages(), &mut out)?;
+    out.extend(program_settings);
     settings::resources(&config.settings, &mut out)?;
     tweaks::resources(&config.tweaks, &mut out)?;
     for (name, startup) in &config.services {

@@ -8,8 +8,9 @@ Windows settings and WSL distros, and Vindu makes the real machine match.
 
 ```yaml
 packages:
-  Git.Git: true
-  Microsoft.VisualStudioCode: true
+  winget:
+    Git.Git: true
+    Microsoft.VisualStudioCode: true
 settings:
   taskbar:
     alignment: left
@@ -32,7 +33,7 @@ can keep the config in a Git repository and apply it to a fresh install, or run 
 changing a setting by hand to put it back.
 
 ```
-  + package Microsoft.VisualStudioCode: install
+  + package winget:Microsoft.VisualStudioCode: install
   ~ settings.explorer.showHidden: false -> true
 
 2 to change, 4 already ok, 0 failed
@@ -42,7 +43,8 @@ changing a setting by hand to put it back.
 
 | Section    | What it covers                                                                                                                     |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `packages` | Apps installed with winget, from the winget repository or the Microsoft Store.                                                     |
+| `packages` | Apps installed with winget, from the winget repository or the Microsoft Store, or with scoop.                                      |
+| `programs` | Apps Vindu installs and configures: Git and its `~/.gitconfig`, Windows Terminal and its `settings.json`.                          |
 | `settings` | Windows settings, grouped and named like the pages of the Settings app: taskbar, Start, File Explorer, mouse, privacy and more.   |
 | `tweaks`   | Changes without a page in Settings: policies, the classic right-click menu, hibernation, AI features and more.                    |
 | `services` | The startup type of Windows services.                                                                                              |
@@ -51,12 +53,14 @@ changing a setting by hand to put it back.
 | `imports`  | Other config files to merge in, so a config can be split by topic or shared between machines.                                      |
 
 Vindu only manages what the config lists. Leaving an option out means Vindu doesn't touch it; it
-does not reset it to the Windows default.
+does not reset it to the Windows default. The exception is packages Vindu installed itself: when
+one leaves the config, Vindu uninstalls it.
 
 ## Requirements
 
 - Windows 11. Option names follow the Windows 11 Settings app.
-- [winget](https://learn.microsoft.com/windows/package-manager/winget/) for `packages`. It comes
-  with current versions of Windows as App Installer.
+- [winget](https://learn.microsoft.com/windows/package-manager/winget/) for `packages.winget` and
+  `packages.msstore`. It comes with current versions of Windows as App Installer.
+- Nothing extra for [scoop](https://scoop.sh): Vindu installs it with `packages.scoop.enable: true`.
 - Admin rights only for the few machine-wide options (their descriptions say so) and for
   installing WSL itself.

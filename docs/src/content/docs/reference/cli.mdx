@@ -22,6 +22,7 @@ Each line starts with a mark:
 | ---- | --------------------------------------------- |
 | `+`  | Will be added                                 |
 | `~`  | Will change, shown as `current -> desired`    |
+| `-`  | Will be removed, such as a package to uninstall |
 | `=`  | Already matches (with `-v`)                   |
 | `!`  | Could not be checked; the reason follows      |
 
@@ -47,6 +48,29 @@ running as administrator, it asks once through UAC and runs `apply` again
 elevated, with the output in the same console. Say no and it goes on without,
 and those changes fail. If your account isn't an administrator, Vindu doesn't
 ask, since UAC would sign in as another user and change that user's settings.
+
+## `vindu forget`
+
+Forgets that Vindu installed these packages, so removing them from the config leaves them
+installed instead of uninstalling them. `plan` suggests it under each package it would uninstall
+for that reason:
+
+```
+  - package winget:Git.Git: uninstall (no longer in config)
+      to keep it installed: vindu forget winget:Git.Git
+```
+
+```powershell
+vindu forget winget:Git.Git
+vindu forget Git.Git scoop:ripgrep -c laptop.yaml
+```
+
+Give packages the way `plan` shows them, or just the id when only one package manager has it.
+If any of them isn't a package Vindu installed for that config, nothing is forgotten.
+
+| Option                | Description                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------- |
+| `-c, --config <file>` | Config file the packages were installed for. Default: `vindu.yaml`, or `VINDU_CONFIG`. |
 
 ## `vindu schema`
 

@@ -36,8 +36,8 @@ vindu apply -c laptop.yaml
 
 All files are merged into one config, key by key, before anything is checked:
 
-- One file can add `packages` and `settings.explorer`, another more `packages` and
-  `settings.mouse`. They all end up in one `packages` map and one `settings` section.
+- One file can add `packages.winget` and `settings.explorer`, another more `packages.winget` and
+  `settings.mouse`. They all end up in one `packages` section and one `settings` section.
 - Keys match regardless of case.
 - Registry paths match however the hive is spelled, so `HKCU\Software\Foo` and
   `HKEY_CURRENT_USER\Software\Foo` are the same key.

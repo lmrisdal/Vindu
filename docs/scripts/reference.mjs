@@ -3,6 +3,7 @@
 // examples/vindu.yaml (example values and the `default:` comments).
 //
 // Writes src/content/docs/reference/settings/<area>.md,
+// src/content/docs/reference/programs/<program>.mdx,
 // src/content/docs/reference/tweaks.mdx and src/content/docs/reference/wsl.mdx. Both are gitignored; `npm run dev` and
 // `npm run build` run this first.
 
@@ -52,6 +53,7 @@ const code = (v) => "`" + (typeof v === "string" ? v : JSON.stringify(v)) + "`";
 
 /** A short, human type for a schema, in markdown. */
 function typeText(s) {
+  if (s === true) return "any JSON value";
   s = nonNull(s);
   if (s.$ref) return typeText(deref(s));
   const fixed = choices(s);
@@ -64,6 +66,7 @@ function typeText(s) {
     case "boolean":
       return "`true` or `false`";
     case "integer":
+    case "number":
       return "number";
     case "string":
       return "text";
@@ -204,6 +207,29 @@ for (const [area, prop] of areas) {
   );
 }
 
+// Programs, one page each.
+const programsDir = new URL("programs/", out);
+mkdirSync(programsDir, { recursive: true });
+const programs = Object.entries(deref(schema.properties.programs).properties);
+for (const file of readdirSync(programsDir)) {
+  if (!programs.some(([name]) => file === `${name}.mdx`)) rmSync(new URL(file, programsDir));
+}
+for (const [name, prop] of programs) {
+  const def = nonNull(prop);
+  const title = name[0].toUpperCase() + name.slice(1);
+  const block = exampleBlock(["programs", name]);
+  const body = [
+    `${inline(prop.description ?? "")} These options go under \`programs.${name}\`. \`enable\` is required; every other option is optional.`,
+    block ? `\`\`\`yaml\n${block}\n\`\`\`` : "",
+    "## Options",
+    options(def, ["programs", name]),
+  ];
+  write(
+    new URL(`${name}.mdx`, programsDir),
+    page({ title, description: `programs.${name}: ${prop.description ?? ""}`, body: body.join("\n\n") }),
+  );
+}
+
 // Tweaks.
 const tweaksBody = [
   `${inline(schema.properties.tweaks.description)} Every tweak is optional: leave out what you don't want Vindu to manage.`,
@@ -242,4 +268,4 @@ write(
   page({ title: "WSL", description: "The wsl section: distros, wsl.conf, apt packages, scripts and .wslconfig.", body: wslBody.join("\n\n") }),
 );
 
-console.log(`reference: ${areas.length} settings pages, tweaks.mdx and wsl.mdx`);
+console.log(`reference: ${areas.length} settings pages, ${programs.length} program pages, tweaks.mdx and wsl.mdx`);

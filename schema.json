@@ -12,11 +12,12 @@
       }
     },
     "packages": {
-      "description": "Apps to install with winget, keyed by winget package id (e.g.\n`Git.Git`, or a Store id like `9PFXXSHC64H3`). The value is `true`, or\noptions such as `{ source: msstore }`.",
-      "type": "object",
-      "additionalProperties": {
-        "$ref": "#/$defs/Package"
-      }
+      "description": "Apps to install, one map per package manager: `winget`, `msstore`\n(the Microsoft Store, through winget) and `scoop`.",
+      "$ref": "#/$defs/Packages"
+    },
+    "programs": {
+      "description": "Apps that vindu installs and configures, keyed by program. Each has\n`enable`: `true` installs the program and manages its settings,\n`false` uninstalls it.",
+      "$ref": "#/$defs/Programs"
     },
     "registry": {
       "description": "Raw registry values, for anything without an option in `settings`.\nKeyed by key path (`HKCU\\...`, `HKLM\\...` or `HKU\\...`), then by\nvalue name.\nA number is written as REG_DWORD, text as REG_SZ.",
@@ -197,6 +198,18 @@
         }
       ]
     },
+    "Bucket": {
+      "anyOf": [
+        {
+          "description": "`true` to add a known bucket, `false` to remove the bucket.",
+          "type": "boolean"
+        },
+        {
+          "description": "Git URL of the bucket's repository.",
+          "type": "string"
+        }
+      ]
+    },
     "Combine": {
       "type": "string",
       "enum": [
@@ -207,6 +220,21 @@
     },
     "ConfValue": {
       "description": "A `wsl.conf` value.",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "integer",
+          "format": "int64"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "ConfigValue": {
+      "description": "A git config value: text, a number or a boolean.",
       "anyOf": [
         {
           "type": "boolean"
@@ -707,6 +735,72 @@
       },
       "additionalProperties": false
     },
+    "Git": {
+      "type": "object",
+      "properties": {
+        "defaultBranch": {
+          "description": "`init.defaultBranch`: the branch name `git init` starts with.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "editor": {
+          "description": "`core.editor`: the editor for commit messages, e.g. `code --wait`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enable": {
+          "description": "`true` installs Git and manages the settings below. `false`\nuninstalls it and leaves `~/.gitconfig` alone.",
+          "type": "boolean"
+        },
+        "extraConfig": {
+          "description": "Any other global setting, keyed by its full name as `git config`\ntakes it, e.g. `core.longpaths` or\n`url.git@github.com:.insteadOf`.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ConfigValue"
+          }
+        },
+        "package": {
+          "description": "The package to install Git from, e.g. `scoop:git`, or `none` to only\nmanage its settings. Default: `winget:Git.Git`. Switching uninstalls\nthe copy vindu installed from the old package.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Package"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pullRebase": {
+          "description": "`pull.rebase`: rebase instead of merge on `git pull`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "userEmail": {
+          "description": "`user.email`: the email address on your commits.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "userName": {
+          "description": "`user.name`: the name on your commits.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "enable"
+      ]
+    },
     "Hotkey": {
       "description": "A hot key for switching input languages or keyboard layouts.",
       "oneOf": [
@@ -846,6 +940,35 @@
         }
       },
       "additionalProperties": false
+    },
+    "LaunchMode": {
+      "oneOf": [
+        {
+          "description": "A normal window.",
+          "type": "string",
+          "const": "default"
+        },
+        {
+          "description": "Maximized.",
+          "type": "string",
+          "const": "maximized"
+        },
+        {
+          "description": "Full screen.",
+          "type": "string",
+          "const": "fullScreen"
+        },
+        {
+          "description": "Focus mode: no tabs or title bar.",
+          "type": "string",
+          "const": "focus"
+        },
+        {
+          "description": "Focus mode, maximized.",
+          "type": "string",
+          "const": "maximizedFocus"
+        }
+      ]
     },
     "LaunchTo": {
       "type": "string",
@@ -1182,25 +1305,39 @@
       ]
     },
     "Package": {
-      "description": "`true` to install, or package options.",
-      "oneOf": [
-        {
-          "const": true
-        },
-        {
-          "$ref": "#/$defs/PackageOptions"
-        }
-      ]
+      "description": "`winget:<id>`, `msstore:<id>`, `scoop:<name>` (or `scoop:<bucket>/<name>`), or `none` to only manage the program's settings.",
+      "type": "string",
+      "pattern": "^(none|(winget|msstore|scoop):.+)$"
     },
-    "PackageOptions": {
+    "Packages": {
       "type": "object",
       "properties": {
-        "source": {
-          "description": "winget source, e.g. `winget` or `msstore`.",
-          "type": [
-            "string",
-            "null"
+        "msstore": {
+          "description": "Microsoft Store apps, installed with winget, keyed by Store id (e.g.\n`9PFXXSHC64H3`). `true` installs the app, `false` uninstalls it.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "default": {}
+        },
+        "scoop": {
+          "description": "scoop itself, its buckets and apps, installed for the current user.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Scoop"
+            },
+            {
+              "type": "null"
+            }
           ]
+        },
+        "winget": {
+          "description": "Apps from the winget repository, keyed by winget package id (e.g.\n`Git.Git`). `true` installs the app, `false` uninstalls it.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "default": {}
         }
       },
       "additionalProperties": false
@@ -1377,6 +1514,35 @@
       },
       "additionalProperties": false
     },
+    "Programs": {
+      "description": "Apps that vindu installs and configures, keyed by program.",
+      "type": "object",
+      "properties": {
+        "git": {
+          "description": "Installs Git and sets its global settings in `~/.gitconfig`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Git"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "windowsTerminal": {
+          "description": "Installs Windows Terminal and sets its options in `settings.json`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindowsTerminal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "Region": {
       "type": "object",
       "properties": {
@@ -1465,6 +1631,34 @@
         "off",
         "moderate",
         "strict"
+      ]
+    },
+    "Scoop": {
+      "type": "object",
+      "properties": {
+        "apps": {
+          "description": "Apps keyed by name, or `bucket/name` to install from a specific\nbucket. `true` installs the app, `false` uninstalls it.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "default": {}
+        },
+        "buckets": {
+          "description": "Buckets to add, keyed by name. `true` adds a known bucket (such as\n`extras`), a git URL adds a bucket from that repository, and `false`\nremoves the bucket.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Bucket"
+          }
+        },
+        "enable": {
+          "description": "`true` installs scoop, `false` uninstalls it along with every app\ninstalled with it. Required; anything installed with scoop (apps,\nbuckets, a program's `scoop:` package) needs it to be `true`.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "enable"
       ]
     },
     "Script": {
@@ -2393,6 +2587,107 @@
           "type": "string",
           "const": "searchBox"
         }
+      ]
+    },
+    "WindowsTerminal": {
+      "type": "object",
+      "properties": {
+        "colorScheme": {
+          "description": "\"Color scheme\" for all profiles, e.g. `Campbell` or `One Half Dark`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "copyOnSelect": {
+          "description": "\"Automatically copy selection to clipboard\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "defaultProfile": {
+          "description": "\"Default profile\": the profile a new tab opens, by name as the\nTerminal shows it (e.g. `PowerShell` or `Ubuntu`) or by GUID.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enable": {
+          "description": "`true` installs Windows Terminal and manages the settings below.\n`false` uninstalls it and leaves its settings alone.",
+          "type": "boolean"
+        },
+        "extraSettings": {
+          "description": "Any other setting, keyed by its path in `settings.json` with dots\nbetween keys, e.g. `profiles.defaults.bellStyle` or `copyFormatting`.",
+          "type": "object",
+          "additionalProperties": true,
+          "default": {}
+        },
+        "fontFace": {
+          "description": "\"Font face\" for all profiles (Defaults > Appearance), e.g.\n`Cascadia Mono`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fontSize": {
+          "description": "\"Font size\" for all profiles, in points.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "launchMode": {
+          "description": "\"Launch mode\": how the window opens.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LaunchMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "opacity": {
+          "description": "\"Background opacity\" for all profiles, from 0 to 100.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "package": {
+          "description": "The package to install Terminal from, e.g.\n`scoop:extras/windows-terminal` (needs `packages.scoop.enable: true`\nand the `extras` bucket in `packages.scoop.buckets`), or `none` to only manage its settings.\nDefault: `winget:Microsoft.WindowsTerminal`. Windows 11 comes with\nTerminal, which winget sees as installed.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Package"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "startOnUserLogin": {
+          "description": "\"Launch on machine startup\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "theme": {
+          "description": "\"Theme\" (Appearance): `dark`, `light`, `system`, or the name of a\ntheme defined in `settings.json`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "enable"
       ]
     },
     "Wsl": {

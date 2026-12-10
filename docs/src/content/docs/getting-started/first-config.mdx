@@ -15,8 +15,9 @@ import { Aside, Steps } from "@astrojs/starlight/components";
    # yaml-language-server: $schema=https://raw.githubusercontent.com/lmrisdal/vindu/main/schema.json
 
    packages:
-     Git.Git: true
-     Microsoft.WindowsTerminal: true
+     winget:
+       Git.Git: true
+       Microsoft.WindowsTerminal: true
 
    settings:
      taskbar:
@@ -56,6 +57,7 @@ import { Aside, Steps } from "@astrojs/starlight/components";
    | ---- | ---------------------------------------- |
    | `+`  | Will be added                            |
    | `~`  | Will change, shown as `current -> desired` |
+   | `-`  | Will be removed                          |
    | `=`  | Already matches (only shown with `-v`)   |
    | `!`  | Could not be checked, with the reason    |
 

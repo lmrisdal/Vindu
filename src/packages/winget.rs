@@ -6,7 +6,7 @@ use std::process::Command;
 use anyhow::{Context as _, Result, bail};
 use serde::Deserialize;
 
-use crate::resource::{Context, Resource, Status};
+use crate::resource::{Context, Resource, Status, Tracked};
 
 /// The set of installed package ids that winget can match to a source.
 pub struct Inventory {
@@ -73,38 +73,67 @@ impl Inventory {
     }
 }
 
-pub struct WingetPackage {
-    pub id: String,
-    pub source: Option<String>,
+/// Where winget installs a package from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    Winget,
+    Msstore,
 }
 
-impl Resource for WingetPackage {
+impl Source {
+    pub fn name(self) -> &'static str {
+        match self {
+            Source::Winget => "winget",
+            Source::Msstore => "msstore",
+        }
+    }
+}
+
+/// A package installed (or uninstalled) with winget.
+pub struct Package {
+    pub id: String,
+    pub source: Source,
+    /// `false` to make sure the package is not installed.
+    pub install: bool,
+    /// Uninstalled because it left the config.
+    pub dropped: bool,
+}
+
+impl Package {
+    /// Its key in the state file, e.g. `winget:Git.Git`.
+    pub fn key(&self) -> String {
+        format!("{}:{}", self.source.name(), self.id)
+    }
+}
+
+impl Resource for Package {
     fn label(&self) -> String {
-        format!("package {}", self.id)
+        format!("package {}:{}", self.source.name(), self.id)
     }
 
     fn check(&self, ctx: &mut Context) -> Result<Status> {
-        Ok(if ctx.inventory()?.contains(&self.id) {
-            Status::Ok
-        } else {
-            Status::Change {
+        let installed = ctx.winget()?.contains(&self.id);
+        Ok(match (installed, self.install) {
+            (false, true) => Status::Change {
                 from: None,
                 to: "install".into(),
-            }
+            },
+            (true, false) => Status::Remove {
+                what: super::uninstall(self.dropped),
+            },
+            _ => Status::Ok,
         })
     }
 
     fn apply(&self, _ctx: &mut Context) -> Result<()> {
+        let verb = if self.install { "install" } else { "uninstall" };
         let mut cmd = Command::new("winget");
-        cmd.args(["install", "--id", &self.id, "--exact", "--silent"]);
-        if let Some(source) = &self.source {
-            cmd.args(["--source", source]);
+        cmd.args([verb, "--id", &self.id, "--exact", "--silent"])
+            .args(["--source", self.source.name()]);
+        if self.install {
+            cmd.arg("--accept-package-agreements");
         }
-        cmd.args([
-            "--accept-package-agreements",
-            "--accept-source-agreements",
-            "--disable-interactivity",
-        ]);
+        cmd.args(["--accept-source-agreements", "--disable-interactivity"]);
         let output = cmd.output().context("could not run winget")?;
         if !output.status.success() {
             let stdout = String::from_utf8_lossy(&output.stdout);
@@ -113,9 +142,20 @@ impl Resource for WingetPackage {
                 .rev()
                 .find(|l| !l.trim().is_empty())
                 .unwrap_or("");
-            bail!("winget install failed ({}): {}", output.status, last.trim());
+            bail!("winget {verb} failed ({}): {}", output.status, last.trim());
         }
         Ok(())
+    }
+
+    fn tracked(&self) -> Option<Tracked> {
+        let key = self.key();
+        Some(if self.install {
+            Tracked::Installs(key)
+        } else if self.dropped {
+            Tracked::Dropped(key)
+        } else {
+            Tracked::Removes(key)
+        })
     }
 }
 

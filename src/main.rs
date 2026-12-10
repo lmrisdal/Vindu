@@ -5,12 +5,14 @@ mod config;
 mod effects;
 mod elevate;
 mod modules;
+mod packages;
+mod programs;
 mod registry;
 mod resource;
 mod services;
 mod settings;
+mod state;
 mod tweaks;
-mod winget;
 mod wsl;
 
 use std::path::PathBuf;
@@ -21,7 +23,8 @@ use clap::{Args, Parser, Subcommand};
 
 use crate::config::Config;
 use crate::effects::Restarts;
-use crate::resource::{Context, Effect, Resource, Status};
+use crate::resource::{Context, Effect, Resource, Status, Tracked};
+use crate::state::State;
 
 /// Declarative setup for a Windows desktop.
 #[derive(Parser)]
@@ -56,6 +59,17 @@ enum Cmd {
         #[arg(long, hide = true)]
         elevated_from: Option<u32>,
     },
+    /// Forget that vindu installed these packages, so dropping them from the
+    /// config leaves them installed.
+    Forget {
+        /// Packages as `plan` shows them, e.g. `winget:Git.Git`, or just the
+        /// id if only one package manager has it.
+        #[arg(required = true)]
+        packages: Vec<String>,
+        /// Config file the packages were installed for.
+        #[arg(short, long, env = "VINDU_CONFIG", default_value = "vindu.yaml")]
+        config: PathBuf,
+    },
     /// Print the JSON schema for the config file (for editor autocomplete).
     Schema,
 }
@@ -86,9 +100,26 @@ fn run(cli: Cli) -> Result<ExitCode> {
             println!("{}", config::json_schema());
             Ok(ExitCode::SUCCESS)
         }
+        Cmd::Forget { packages, config } => {
+            let mut state = State::load(&config)?;
+            // Look them all up first, so a typo changes nothing.
+            let keys = packages
+                .iter()
+                .map(|name| state.find(name))
+                .collect::<Result<Vec<_>>>()?;
+            for key in &keys {
+                state.remove(key);
+            }
+            state.save()?;
+            for key in &keys {
+                println!("Forgot {key}; vindu won't uninstall it.");
+            }
+            Ok(ExitCode::SUCCESS)
+        }
         Cmd::Plan(common) => {
-            let resources = modules::resources(&Config::load(&common.config)?)?;
-            execute(&common, &resources, None)
+            let mut state = State::load(&common.config)?;
+            let resources = modules::resources(&Config::load(&common.config)?, &state)?;
+            execute(&common, &resources, &mut state, None)
         }
         Cmd::Apply {
             common,
@@ -98,7 +129,8 @@ fn run(cli: Cli) -> Result<ExitCode> {
             elevated_from,
         } => {
             let own_window = elevated_from.is_some_and(|pid| !elevate::attach_console(pid));
-            let resources = modules::resources(&Config::load(&common.config)?)?;
+            let mut state = State::load(&common.config)?;
+            let resources = modules::resources(&Config::load(&common.config)?, &state)?;
             let restarts = Restarts {
                 explorer: restart_explorer,
                 wsl: restart_wsl,
@@ -109,7 +141,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
             {
                 return Ok(code);
             }
-            let result = execute(&common, &resources, Some(restarts));
+            let result = execute(&common, &resources, &mut state, Some(restarts));
             if own_window {
                 if let Err(err) = &result {
                     eprintln!("error: {err:#}");
@@ -187,10 +219,23 @@ fn elevate_if_needed(
     }
 }
 
+/// ` -c <config>` to repeat in a suggested command, unless it's the default.
+fn config_arg(common: &Common) -> String {
+    let config = common.config.display().to_string();
+    if config == "vindu.yaml" {
+        String::new()
+    } else if config.contains(' ') {
+        format!(" -c \"{config}\"")
+    } else {
+        format!(" -c {config}")
+    }
+}
+
 /// `apply` is `Some` with what may be restarted; `None` means plan only.
 fn execute(
     common: &Common,
     resources: &[Box<dyn Resource>],
+    state: &mut State,
     apply: Option<Restarts>,
 ) -> Result<ExitCode> {
     let mut ctx = Context::default();
@@ -200,15 +245,33 @@ fn execute(
 
     for resource in resources {
         let label = resource.label();
-        let (from, to) = match resource.check(&mut ctx) {
+        let admin = if apply.is_none() && resource.needs_admin() {
+            " (needs admin)"
+        } else {
+            ""
+        };
+        let line = match resource.check(&mut ctx) {
             Ok(Status::Ok) => {
                 ok += 1;
+                // Already gone, e.g. uninstalled by hand.
+                if apply.is_some()
+                    && let Some(Tracked::Removes(key) | Tracked::Dropped(key)) = resource.tracked()
+                {
+                    state.remove(&key);
+                }
                 if common.verbose {
                     println!("  = {label}");
                 }
                 continue;
             }
-            Ok(Status::Change { from, to }) => (from, to),
+            Ok(Status::Change {
+                from: Some(from),
+                to,
+            }) => {
+                format!("  ~ {label}: {from} -> {to}{admin}")
+            }
+            Ok(Status::Change { from: None, to }) => format!("  + {label}: {to}{admin}"),
+            Ok(Status::Remove { what }) => format!("  - {label}: {what}{admin}"),
             Err(err) => {
                 failed += 1;
                 println!("  ! {label}: {err:#}");
@@ -216,14 +279,14 @@ fn execute(
             }
         };
 
-        let admin = if apply.is_none() && resource.needs_admin() {
-            " (needs admin)"
-        } else {
-            ""
-        };
-        match from {
-            Some(from) => println!("  ~ {label}: {from} -> {to}{admin}"),
-            None => println!("  + {label}: {to}{admin}"),
+        println!("{line}");
+        if apply.is_none()
+            && let Some(Tracked::Dropped(key)) = resource.tracked()
+        {
+            println!(
+                "      to keep it installed: vindu forget {key}{}",
+                config_arg(common)
+            );
         }
         if apply.is_none() {
             changed += 1;
@@ -232,6 +295,11 @@ fn execute(
         match resource.apply(&mut ctx) {
             Ok(()) => {
                 changed += 1;
+                match resource.tracked() {
+                    Some(Tracked::Installs(key)) => state.add(&key),
+                    Some(Tracked::Removes(key) | Tracked::Dropped(key)) => state.remove(&key),
+                    None => {}
+                }
                 for effect in resource.effects() {
                     if !effects.contains(&effect) {
                         effects.push(effect);
@@ -245,6 +313,12 @@ fn execute(
         }
     }
 
+    if apply.is_some()
+        && let Err(err) = state.save()
+    {
+        failed += 1;
+        println!("  ! {err:#}");
+    }
     if let Some(restarts) = &apply {
         for effect in &effects {
             if let Err(err) = effects::run(effect, restarts) {

@@ -25,7 +25,8 @@ import { LinkButton, Steps } from "@astrojs/starlight/components";
 
 ```yaml title="vindu.yaml"
 packages:
-  Git.Git: true
+  winget:
+    Git.Git: true
 settings:
   taskbar:
     alignment: left
@@ -35,7 +36,7 @@ settings:
 ```
 
 ```text title="vindu plan"
-  + package Git.Git: install
+  + package winget:Git.Git: install
   ~ settings.taskbar.alignment: center -> left
   ~ settings.explorer.showHidden: false -> true
 
@@ -46,7 +47,7 @@ settings:
 
 <div class="home-features">
 
-**Apps** Installed with winget, from the winget repository or the Microsoft Store.
+**Apps** Installed with winget, from the winget repository or the Microsoft Store, or with scoop.
 
 **Windows settings** Over 150 options, named the way the Settings app names them.
 

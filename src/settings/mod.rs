@@ -203,6 +203,7 @@ impl Setting {
                     ok = false;
                     current.extend(from);
                 }
+                Status::Remove { .. } => ok = false,
             }
         }
         Ok((ok, current))

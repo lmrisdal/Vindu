@@ -3,11 +3,12 @@ title: Config File
 description: The top-level sections of vindu.yaml.
 ---
 
-A config file has seven top-level sections, all optional:
+A config file has eight top-level sections, all optional:
 
 ```yaml
 imports: [] # other config files to merge in
-packages: {} # apps to install with winget
+packages: {} # apps to install with winget or scoop
+programs: {} # apps to install and configure
 settings: {} # Windows settings
 tweaks: {} # changes without a page in Settings
 services: {} # startup type of Windows services
@@ -41,30 +42,140 @@ imports:
 
 ## `packages`
 
-Apps to install with [winget](https://learn.microsoft.com/windows/package-manager/winget/), keyed
-by winget package id. The value is `true`, or options.
-
-- **Type:** map of package id → `true` or options
+Apps to install, one map per package manager, each keyed by that manager's own id. In every map,
+`true` installs the app and `false` uninstalls it.
 
 ```yaml
 packages:
-  Git.Git: true
-  Microsoft.VisualStudioCode: true
-  9PFXXSHC64H3: { source: msstore } # Raycast, from the Microsoft Store
+  winget:
+    Git.Git: true
+    Valve.Steam: false # uninstall
+  msstore:
+    9PFXXSHC64H3: true # Raycast
+  scoop:
+    buckets:
+      extras: true
+    apps:
+      ripgrep: true
+      extras/vlc: true
 ```
 
-Find package ids with `winget search <name>`; use the value in the **Id** column. Store apps have
-ids like `9PFXXSHC64H3`.
+Vindu doesn't upgrade packages.
 
-Vindu checks all packages with one `winget export` and installs missing ones with
-`winget install`. It doesn't upgrade or uninstall packages.
+### Removing packages
 
-### `source`
+Vindu remembers which packages it installed for each config file, in
+`%LOCALAPPDATA%\vindu\state.json`. When one of them leaves the config, the next `apply`
+uninstalls it, and `plan` shows it first:
 
-The winget source to install from, such as `winget` or `msstore`. Default: winget picks.
+```
+  - package winget:Valve.Steam: uninstall (no longer in config)
+```
 
-- **Type:** text
-- **Example:** `source: msstore`
+To keep a package Vindu installed but stop managing it, run
+[`vindu forget`](/vindu/reference/cli/#vindu-forget) before or after removing it from the config.
+
+A package that was already installed when you added it to the config is not recorded, so
+removing it from the config leaves it installed. Set it to `false` to uninstall it.
+
+The record is per config file. A package installed while applying `laptop.yaml` is never removed
+because `gaming-pc.yaml` doesn't list it. Moving or renaming the config file starts a new record,
+so packages installed before the move stay installed if you then drop them.
+
+### `winget`
+
+Apps from the [winget](https://learn.microsoft.com/windows/package-manager/winget/) repository,
+keyed by package id. Find ids with `winget search <name>`; use the value in the **Id** column.
+
+- **Type:** map of package id → `true` or `false`
+
+Vindu checks all winget and Store packages with one `winget export`, and installs or uninstalls
+with `winget install` and `winget uninstall`.
+
+### `msstore`
+
+Microsoft Store apps, installed through winget, keyed by Store id. Find ids with
+`winget search <name> --source msstore`; they look like `9PFXXSHC64H3`.
+
+- **Type:** map of Store id → `true` or `false`
+
+### `scoop`
+
+Apps from [scoop](https://scoop.sh), installed for the current user. Vindu reads what is installed
+from scoop's folder (`%SCOOP%`, or `%USERPROFILE%\scoop`) and runs `scoop` to make changes.
+
+Scoop itself is managed with `enable`, which is required in a `scoop` section. Anything installed
+with scoop (an app, a bucket, or a program with a `scoop:` package) needs `enable: true`; without
+it, Vindu stops with an error saying what needs scoop.
+
+```yaml
+packages:
+  scoop:
+    enable: true
+    apps:
+      ripgrep: true
+```
+
+#### `enable`
+
+`true` installs scoop with the official installer from `get.scoop.sh`, before any buckets and
+apps. If PowerShell's execution policy doesn't allow scripts, it is set to `RemoteSigned` for the
+current user first, as scoop's own instructions do; `plan` says so. Scoop shows up as
+`package scoop:scoop`:
+
+```
+  + package scoop:scoop: install
+  + scoop bucket extras: add
+  + package scoop:ripgrep: install
+```
+
+`false` uninstalls scoop with its own uninstaller, which also removes every app installed with
+scoop, including ones Vindu didn't install. `plan` shows this first.
+
+Like any package, scoop is recorded when Vindu installs it, so removing the `scoop` section later
+uninstalls it the same way (`vindu forget scoop:scoop` keeps it). A scoop that was already
+installed is only removed with `enable: false`.
+
+- **Type:** `true` or `false`
+
+#### `buckets`
+
+Buckets to add, keyed by name. `true` adds a known bucket (`scoop bucket known` lists them), a git
+URL adds a bucket from that repository, and `false` removes the bucket. Buckets are added before
+any apps are installed.
+
+- **Type:** map of bucket name → `true`, `false` or a git URL
+
+```yaml
+packages:
+  scoop:
+    buckets:
+      extras: true
+      mine: https://github.com/me/scoop-bucket
+```
+
+#### `apps`
+
+Apps keyed by name, or `bucket/name` to install from a specific bucket.
+
+- **Type:** map of app name → `true` or `false`
+
+## `programs`
+
+Apps that Vindu installs and configures, keyed by program. Each program has `enable`: `true`
+installs it and manages its settings, `false` uninstalls it and leaves its settings alone. A
+program's package is tracked like the ones in `packages`, so dropping a program that Vindu
+installed uninstalls it (`vindu forget` keeps it).
+
+```yaml
+programs:
+  git:
+    enable: true
+    userName: Your Name
+    defaultBranch: main
+```
+
+Each program's options are on its own page under **Programs** in the sidebar.
 
 ## `settings`
 
