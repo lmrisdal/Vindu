@@ -15,9 +15,11 @@ use serde::Deserialize;
 use serde_norway::{Mapping, Value};
 use windows_sys::Win32::System::SystemInformation::GetPhysicallyInstalledSystemMemory;
 
+use crate::registry::RegistryBits;
 use crate::resource::{Context, Effect, Resource, Status};
 use crate::settings::{
-    Resources, Setting, absent, absent_key, bits, dword, flag, option_values, qword, string,
+    Resources, Setting, absent, absent_key, bits, capture_option, dword, flag, option_values,
+    qword, string,
 };
 
 const RESTART: Effect = Effect::Note("Some changes take effect after Windows restarts.");
@@ -192,6 +194,35 @@ pub fn resources(tweaks: &Tweaks, out: &mut Resources) -> Result<()> {
     Ok(())
 }
 
+/// The current value of every tweak, as a `tweaks` section. Tweaks whose
+/// value can't be worked out are left out. Adds the path of each tweak that
+/// is at its Windows default to `defaults`.
+pub fn capture(ctx: &mut Context, defaults: &mut Vec<String>) -> Mapping {
+    let schema = schema();
+    let mut out = Mapping::new();
+    for option in schema["properties"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(k, _)| k)
+    {
+        let path = format!("tweaks.{option}");
+        let default = crate::export::example_default(&path);
+        let value = crate::progress::spin(&format!("reading {path}"), || {
+            capture_option(schema, schema, option, default.as_ref(), ctx, &|value| {
+                option_resources(option, value)
+            })
+        });
+        if let Some(value) = value {
+            if default.as_ref() == Some(&value) {
+                defaults.push(path);
+            }
+            out.insert(option.as_str().into(), value);
+        }
+    }
+    out
+}
+
 /// The JSON schema of the `tweaks` section.
 fn schema() -> &'static serde_json::Value {
     static SCHEMA: OnceLock<serde_json::Value> = OnceLock::new();
@@ -319,12 +350,15 @@ fn tweak_resources(t: &Tweaks, out: &mut Resources) -> Result<()> {
         )?;
     }
     if let Some(on) = t.num_lock_on_startup {
-        let value = if on { "2" } else { "0" };
+        // A number stored as text; bit 1 is Num Lock. Windows ships with
+        // 2147483648 (a high flag bit) on the sign-in screen, so only that
+        // bit is compared and set.
         for key in [
             r"HKU\.DEFAULT\Control Panel\Keyboard",
             r"HKCU\Control Panel\Keyboard",
         ] {
-            string(out, key, "InitialKeyboardIndicators", value, &[])?;
+            let bits = RegistryBits::text(key, "InitialKeyboardIndicators", 2, 2 * flag(on))?;
+            out.push(Box::new(bits));
         }
     }
     if let Some(on) = t.show_bsod_details {

@@ -340,6 +340,179 @@ impl Resource for Setting {
     }
 }
 
+/// The current value of every option in `settings`, or in one area, as a
+/// `settings` section. Options whose value can't be worked out are left out.
+/// Adds the path of each option that is at its Windows default to `defaults`.
+pub fn capture(
+    only: Option<&str>,
+    ctx: &mut Context,
+    defaults: &mut Vec<String>,
+) -> Result<Mapping> {
+    let schema = schema();
+    let areas = schema["properties"]
+        .as_object()
+        .context("settings schema has no areas")?;
+    if let Some(only) = only
+        && !areas.contains_key(only)
+    {
+        let names: Vec<&str> = areas.keys().map(String::as_str).collect();
+        bail!("no settings area `{only}`; areas are {}", names.join(", "));
+    }
+    let mut out = Mapping::new();
+    for area in areas.keys().filter(|a| only.is_none_or(|o| o == *a)) {
+        let container = &schema["properties"][area];
+        let Some(options) = find_property(&schema["$defs"], container) else {
+            continue;
+        };
+        let mut values = Mapping::new();
+        for option in options["properties"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(k, _)| k)
+        {
+            let path = format!("settings.{area}.{option}");
+            let default = crate::export::example_default(&path);
+            let value = crate::progress::spin(&format!("reading {path}"), || {
+                capture_option(schema, container, option, default.as_ref(), ctx, &|value| {
+                    option_resources(area, option, value)
+                })
+            });
+            if let Some(value) = value {
+                if default.as_ref() == Some(&value) {
+                    defaults.push(path);
+                }
+                values.insert(option.as_str().into(), value);
+            }
+        }
+        if !values.is_empty() {
+            out.insert(area.as_str().into(), Value::Mapping(values));
+        }
+    }
+    Ok(out)
+}
+
+/// An option's current value: the first value it can take whose resources
+/// all match the machine. Tries `true`/`false` and enum names, then what the
+/// option's registry values and other resources currently hold. Last, an
+/// option Windows hasn't stored a value for is at `default`, its Windows
+/// default.
+pub fn capture_option(
+    schema: &serde_json::Value,
+    container: &serde_json::Value,
+    option: &str,
+    default: Option<&Value>,
+    ctx: &mut Context,
+    build: &dyn Fn(&Value) -> Result<Resources>,
+) -> Option<Value> {
+    let defs = &schema["$defs"];
+    let property = &find_property(defs, container)?["properties"][option];
+    // A map of named things (network adapters, ...) can't be listed this way.
+    if property["additionalProperties"].is_object() {
+        return None;
+    }
+    let matches = |candidate: &Value, ctx: &mut Context| {
+        build(candidate)
+            .and_then(|resources| {
+                // An empty set matches anything and says nothing.
+                if resources.is_empty() {
+                    return Ok(false);
+                }
+                Setting::matches(&resources, ctx).map(|(ok, _)| ok)
+            })
+            .unwrap_or(false)
+    };
+    let candidates = option_values(schema, container, option);
+    if let Some(found) = candidates.iter().find(|c| matches(c, ctx)) {
+        return Some(found.clone());
+    }
+
+    // Numbers and text: build the option with any value that works, and try
+    // what its resources currently hold.
+    let mut types = Vec::new();
+    collect_types(defs, property, &mut types);
+    let mut probes: Vec<Value> = candidates;
+    if types.iter().any(|t| t == "integer" || t == "number") {
+        probes.extend([1, 100, 200, 0].map(Value::from));
+    }
+    if types.iter().any(|t| t == "string") {
+        // Text that must follow a format: its schema examples are valid.
+        let examples = property["examples"].as_array().into_iter().flatten();
+        probes.extend(examples.filter_map(|e| serde_norway::to_value(e).ok()));
+        probes.push(Value::from("vindu"));
+    }
+    let mut tried = Vec::new();
+    for probe in probes {
+        let Ok(resources) = build(&probe) else {
+            continue;
+        };
+        if !tried.contains(&probe) {
+            if !resources.is_empty() && Setting::matches(&resources, ctx).is_ok_and(|(ok, _)| ok) {
+                return Some(probe);
+            }
+            tried.push(probe);
+        }
+        let Ok((_, raw)) = Setting::matches(&resources, ctx) else {
+            continue;
+        };
+        for text in raw {
+            let text = text
+                .strip_prefix('"')
+                .and_then(|t| t.strip_suffix('"'))
+                .unwrap_or(&text)
+                .to_string();
+            let mut values = Vec::new();
+            if let Ok(value) = serde_norway::from_str::<Value>(&text)
+                && !value.is_null()
+            {
+                values.push(value);
+            }
+            values.push(Value::String(text));
+            for value in values {
+                if !tried.contains(&value) {
+                    if matches(&value, ctx) {
+                        return Some(value);
+                    }
+                    tried.push(value);
+                }
+            }
+        }
+    }
+    // Not set: the default, if each of its values is either already there
+    // or missing (rather than set to something else).
+    let resources = build(default?).ok().filter(|r| !r.is_empty())?;
+    let unset = resources.iter().all(|resource| {
+        matches!(
+            resource.check(ctx),
+            Ok(Status::Ok | Status::Change { from: None, .. })
+        )
+    });
+    unset.then(|| default.cloned()).flatten()
+}
+
+/// The JSON types (`string`, `integer`, ...) a schema allows, through `$ref`
+/// and `anyOf`.
+fn collect_types(defs: &serde_json::Value, schema: &serde_json::Value, out: &mut Vec<String>) {
+    if let Some(name) = schema["$ref"]
+        .as_str()
+        .and_then(|r| r.strip_prefix("#/$defs/"))
+    {
+        collect_types(defs, &defs[name], out);
+    }
+    for key in ["anyOf", "oneOf"] {
+        for part in schema[key].as_array().into_iter().flatten() {
+            collect_types(defs, part, out);
+        }
+    }
+    match &schema["type"] {
+        serde_json::Value::String(t) => out.push(t.clone()),
+        serde_json::Value::Array(ts) => {
+            out.extend(ts.iter().filter_map(|t| t.as_str().map(String::from)));
+        }
+        _ => {}
+    }
+}
+
 /// A config value as written in YAML, on one line.
 fn show(value: &Value) -> String {
     match value {

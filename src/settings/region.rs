@@ -22,20 +22,26 @@ pub struct Region {
     /// "Short date" format, e.g. `yyyy-MM-dd` or `d/M/yyyy`. Uses `d`, `M`,
     /// `y` (`MM` is the month, `mm` would be minutes); put other text in
     /// single quotes.
+    #[schemars(example = "yyyy-MM-dd")]
     pub short_date: Option<String>,
     /// "Long date" format, e.g. `dddd, d MMMM yyyy`.
+    #[schemars(example = "dddd, d MMMM yyyy")]
     pub long_date: Option<String>,
     /// "Short time" format, e.g. `HH:mm` (24-hour) or `h:mm tt` (12-hour
     /// with AM/PM).
+    #[schemars(example = "HH:mm")]
     pub short_time: Option<String>,
     /// "Long time" format, e.g. `HH:mm:ss` or `h:mm:ss tt`.
+    #[schemars(example = "HH:mm:ss")]
     pub long_time: Option<String>,
     /// "Measurement system".
     pub measurement_system: Option<MeasurementSystem>,
     /// "Decimal symbol" for numbers, e.g. `.` or `,`. 1 to 3 characters.
+    #[schemars(example = ".")]
     pub decimal_symbol: Option<String>,
     /// "Digit grouping symbol" (thousands separator) for numbers, e.g. `,`,
     /// `.` or a space. 1 to 3 characters.
+    #[schemars(example = ",")]
     pub digit_grouping_symbol: Option<String>,
 }
 

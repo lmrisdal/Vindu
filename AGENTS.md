@@ -45,7 +45,7 @@ cd docs && npm run dev         # docs site at localhost:4321/vindu (needs Node 2
 
 ## Safety
 
-- `plan` and `schema` only read. `apply` changes the real Windows machine the
+- `plan`, `export` and `schema` only read. `apply` changes the real Windows machine the
   user is sitting at (registry, installed apps, Explorer restarts). Never run
   `apply`, the installer or the uninstaller without asking the user first.
 - Registry reads in tests are fine; registry writes in tests are not.
@@ -68,6 +68,7 @@ cd docs && npm run dev         # docs site at localhost:4321/vindu (needs Node 2
 | `src/state.rs` | State file: packages vindu installed, per config file, so they can be removed once dropped |
 | `src/programs/` | `programs` section, one file per program (`git.rs`, `windows_terminal.rs`); `gitconfig.rs` and `jsonc.rs` read and edit git config and JSON-with-comments files in place, keeping comments and formatting |
 | `src/effects.rs` | One-off actions after apply (live mouse update, Explorer and WSL restarts) |
+| `src/export.rs` | `vindu export`: writes a config from the machine's current state. Settings and tweaks are read generically (`settings::capture_option`): an option's value is the candidate (`true`/`false`, enum names, schema `examples`, or what its resources currently hold) whose resources all match. A text option with a strict format needs a `#[schemars(example = ...)]` to be exportable. An option Windows hasn't stored is exported at its default, read from the `# ...; default: <value>` comment in `examples/vindu.yaml` (embedded at build time), so keep those comments valid values where there is one |
 | `src/main.rs` | CLI (clap) and the plan/apply loop |
 | `build.rs` | Embeds icon and version info into `vindu.exe` (winresource) |
 | `assets/` | `vindu.svg` is the source icon; `vindu.ico`/`vindu.png` are rendered from it |

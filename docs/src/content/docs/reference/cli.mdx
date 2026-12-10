@@ -72,6 +72,39 @@ If any of them isn't a package Vindu installed for that config, nothing is forgo
 | --------------------- | ----------------------------------------------------------------------------------- |
 | `-c, --config <file>` | Config file the packages were installed for. Default: `vindu.yaml`, or `VINDU_CONFIG`. |
 
+## `vindu export`
+
+Writes a config that matches the machine as it is now: the whole machine, or one section. It only
+reads, and is a quick way to start a config or to copy a few settings from a PC you already set up.
+
+```powershell
+vindu export -o vindu.yaml        # everything
+vindu export settings             # every settings area
+vindu export settings.taskbar     # one area
+vindu export packages.winget      # one package manager
+```
+
+Sections: `settings`, `settings.<area>`, `tweaks`, `packages`, `packages.winget`,
+`packages.msstore`, `packages.scoop` and `wsl`. With no section, all of them.
+
+| Option                | Description                                                  |
+| --------------------- | ------------------------------------------------------------ |
+| `-o, --output <file>` | Write to this file instead of printing. It must not exist yet. |
+
+What it writes:
+
+- **`settings` and `tweaks`**: every option whose current value Vindu can read. Options at
+  their Windows default are marked `# default`. That includes options Windows has never stored
+  a value for: `plan` lists those as `+`, since `apply` would write the default value once.
+  Maps of named things, such as network adapters, are left out.
+- **`packages`**: everything `winget export` lists, including runtimes and apps that came with
+  the PC, and scoop's buckets and apps. Packages that were already installed aren't recorded as
+  installed by Vindu, so removing them from the config later leaves them installed.
+- **`wsl`**: the installed distros and the default distro, read without starting WSL.
+
+`programs`, `services`, `registry` and WSL settings aren't exported. Review the file before
+applying it on another PC: trim the packages and settings you don't want to carry over.
+
 ## `vindu schema`
 
 Prints the JSON schema for the config file, for editor autocomplete:

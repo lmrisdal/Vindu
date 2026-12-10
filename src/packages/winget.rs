@@ -11,6 +11,8 @@ use crate::resource::{Context, Resource, Status, Tracked};
 /// The set of installed package ids that winget can match to a source.
 pub struct Inventory {
     installed: HashSet<String>,
+    /// Every package as winget exported it: source name and id.
+    pub packages: Vec<(String, String)>,
 }
 
 #[derive(Deserialize)]
@@ -25,6 +27,13 @@ struct Export {
 struct ExportSource {
     #[serde(default)]
     packages: Vec<ExportPackage>,
+    source_details: Option<SourceDetails>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct SourceDetails {
+    name: String,
 }
 
 #[derive(Deserialize)]
@@ -59,13 +68,24 @@ impl Inventory {
     fn parse(json: &str) -> Result<Self> {
         let export: Export =
             serde_json::from_str(json).context("unexpected winget export format")?;
-        let installed = export
+        let packages: Vec<(String, String)> = export
             .sources
             .into_iter()
-            .flat_map(|s| s.packages)
-            .map(|p| p.package_identifier.to_ascii_lowercase())
+            .flat_map(|s| {
+                let source = s.source_details.map(|d| d.name).unwrap_or_default();
+                s.packages
+                    .into_iter()
+                    .map(move |p| (source.clone(), p.package_identifier))
+            })
             .collect();
-        Ok(Self { installed })
+        let installed = packages
+            .iter()
+            .map(|(_, id)| id.to_ascii_lowercase())
+            .collect();
+        Ok(Self {
+            installed,
+            packages,
+        })
     }
 
     pub fn contains(&self, id: &str) -> bool {
@@ -175,5 +195,12 @@ mod tests {
         assert!(inv.contains("git.git"));
         assert!(inv.contains("9PFXXSHC64H3"));
         assert!(!inv.contains("Discord.Discord"));
+        assert_eq!(
+            inv.packages,
+            [
+                ("winget".to_string(), "Git.Git".to_string()),
+                ("msstore".to_string(), "9PFXXSHC64H3".to_string())
+            ]
+        );
     }
 }

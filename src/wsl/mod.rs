@@ -280,6 +280,24 @@ fn distro_key(name: &str) -> Option<windows_registry::Key> {
     })
 }
 
+/// The installed distros (sorted) and the default one, from the `Lxss`
+/// registry key, without starting WSL.
+pub fn capture() -> (Vec<String>, Option<String>) {
+    let Ok(lxss) = windows_registry::CURRENT_USER.open(LXSS) else {
+        return (Vec::new(), None);
+    };
+    let mut distros: Vec<String> = lxss
+        .keys()
+        .into_iter()
+        .flatten()
+        .filter_map(|guid| lxss.open(&guid).ok()?.get_string("DistributionName").ok())
+        // Docker Desktop's own distros come with Docker Desktop.
+        .filter(|name| !name.starts_with("docker-desktop"))
+        .collect();
+    distros.sort();
+    (distros, DefaultDistro::current())
+}
+
 fn is_registered(name: &str) -> bool {
     distro_key(name).is_some()
 }

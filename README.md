@@ -19,6 +19,8 @@ settings:
 vindu plan  -c vindu.yaml    # show what would change, change nothing
 vindu apply -c vindu.yaml    # make the machine match
 vindu forget winget:Git.Git # keep a package vindu installed when it leaves the config
+vindu export -o vindu.yaml   # write a config from this machine's current state
+vindu export settings.mouse  # print one section (settings, settings.<area>, tweaks, packages, wsl)
 vindu schema > schema.json   # JSON schema for editor autocomplete
 ```
 
@@ -149,6 +151,7 @@ scripts/build-installer.sh     # -> dist/vindu-setup-<version>.exe
 | `src/packages/` | `packages`: winget and Store apps (one `winget export` to check all) and scoop buckets and apps |
 | `src/wsl/` | WSL: installing WSL and distros, `.wslconfig`, and the user, `wsl.conf`, apt packages and scripts inside each distro |
 | `src/effects.rs` | Things to run once after applying (mouse refresh, Explorer restart) |
+| `src/export.rs` | `vindu export`: a config from the machine's current state |
 
 ## Not done yet
 

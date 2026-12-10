@@ -5,6 +5,7 @@ mod com;
 mod config;
 mod effects;
 mod elevate;
+mod export;
 mod modules;
 mod packages;
 mod programs;
@@ -20,7 +21,7 @@ mod wsl;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use clap::{Args, Parser, Subcommand};
 
 use crate::config::Config;
@@ -72,6 +73,17 @@ enum Cmd {
         #[arg(short, long, env = "VINDU_CONFIG", default_value = "vindu.yaml")]
         config: PathBuf,
     },
+    /// Write a config that matches this machine as it is now: everything,
+    /// or one section (`settings`, `settings.<area>`, `tweaks`, `packages`,
+    /// `packages.<manager>`, `wsl`). Only reads.
+    Export {
+        /// Section to export, e.g. `settings.explorer`. Everything if left
+        /// out.
+        section: Option<String>,
+        /// File to write instead of printing. Must not exist yet.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
     /// Print the JSON schema for the config file (for editor autocomplete).
     Schema,
 }
@@ -100,6 +112,23 @@ fn run(cli: Cli) -> Result<ExitCode> {
     match cli.command {
         Cmd::Schema => {
             println!("{}", config::json_schema());
+            Ok(ExitCode::SUCCESS)
+        }
+        Cmd::Export { section, output } => {
+            if let Some(path) = &output
+                && path.exists()
+            {
+                anyhow::bail!("{} already exists", path.display());
+            }
+            let yaml = export::to_yaml(&export::export(section.as_deref())?)?;
+            match output {
+                Some(path) => {
+                    std::fs::write(&path, yaml)
+                        .with_context(|| format!("could not write {}", path.display()))?;
+                    eprintln!("Wrote {}", path.display());
+                }
+                None => print!("{yaml}"),
+            }
             Ok(ExitCode::SUCCESS)
         }
         Cmd::Forget { packages, config } => {

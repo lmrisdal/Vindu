@@ -146,6 +146,85 @@ fn has_bucket(name: &str) -> Result<bool> {
     Ok(root()?.join("buckets").join(name).is_dir())
 }
 
+/// What scoop has installed, as a `packages.scoop` section, or `None` if
+/// scoop isn't installed. Apps from a bucket other than `main` are named
+/// `bucket/name`; the `main` bucket, which scoop adds itself, is left out.
+pub fn capture() -> Result<Option<super::Scoop>> {
+    if script()?.is_none() {
+        return Ok(None);
+    }
+    let root = root()?;
+    let known: serde_json::Map<String, serde_json::Value> =
+        std::fs::read_to_string(root.join(r"apps\scoop\current\buckets.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default();
+    let mut scoop = super::Scoop {
+        enable: true,
+        ..Default::default()
+    };
+    for name in dir_names(&root.join("buckets")) {
+        if name == "main" {
+            continue;
+        }
+        let bucket = if known.contains_key(&name) {
+            Bucket::Known(true)
+        } else {
+            match origin_url(&root.join("buckets").join(&name)) {
+                Some(url) => Bucket::Url(url),
+                None => continue,
+            }
+        };
+        scoop.buckets.insert(name, bucket);
+    }
+    for name in dir_names(&root.join("apps")) {
+        let current = root.join("apps").join(&name).join("current");
+        if name == "scoop" || !current.exists() {
+            continue;
+        }
+        let bucket = std::fs::read_to_string(current.join("install.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .and_then(|info| info["bucket"].as_str().map(String::from));
+        let key = match bucket {
+            Some(bucket) if bucket != "main" => format!("{bucket}/{name}"),
+            _ => name,
+        };
+        scoop.apps.insert(key, true);
+    }
+    Ok(Some(scoop))
+}
+
+/// The names of the folders in `dir`, sorted.
+fn dir_names(dir: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter_map(|e| e.file_name().into_string().ok())
+        .collect();
+    names.sort();
+    names
+}
+
+/// The `origin` remote of a git checkout, from its `.git/config`.
+fn origin_url(repo: &std::path::Path) -> Option<String> {
+    let text = std::fs::read_to_string(repo.join(r".git\config")).ok()?;
+    let mut in_origin = false;
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('[') {
+            in_origin = line == r#"[remote "origin"]"#;
+        } else if in_origin
+            && let Some((key, value)) = line.split_once('=')
+            && key.trim() == "url"
+        {
+            return Some(value.trim().to_string());
+        }
+    }
+    None
+}
+
 /// A scoop app, as `name` or `bucket/name`.
 pub struct App {
     pub name: String,

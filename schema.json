@@ -2023,6 +2023,9 @@
           "type": [
             "string",
             "null"
+          ],
+          "examples": [
+            "."
           ]
         },
         "digitGroupingSymbol": {
@@ -2030,6 +2033,9 @@
           "type": [
             "string",
             "null"
+          ],
+          "examples": [
+            ","
           ]
         },
         "firstDayOfWeek": {
@@ -2048,6 +2054,9 @@
           "type": [
             "string",
             "null"
+          ],
+          "examples": [
+            "dddd, d MMMM yyyy"
           ]
         },
         "longTime": {
@@ -2055,6 +2064,9 @@
           "type": [
             "string",
             "null"
+          ],
+          "examples": [
+            "HH:mm:ss"
           ]
         },
         "measurementSystem": {
@@ -2073,6 +2085,9 @@
           "type": [
             "string",
             "null"
+          ],
+          "examples": [
+            "yyyy-MM-dd"
           ]
         },
         "shortTime": {
@@ -2080,6 +2095,9 @@
           "type": [
             "string",
             "null"
+          ],
+          "examples": [
+            "HH:mm"
           ]
         }
       },

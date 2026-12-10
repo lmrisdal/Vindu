@@ -268,6 +268,8 @@ pub struct RegistryBits {
     pub mask: u32,
     pub bits: u32,
     pub effects: Vec<Effect>,
+    /// The number is stored as text (REG_SZ), as some older values are.
+    pub text: bool,
 }
 
 impl RegistryBits {
@@ -280,11 +282,24 @@ impl RegistryBits {
             mask,
             bits: bits & mask,
             effects: Vec::new(),
+            text: false,
+        })
+    }
+
+    /// Like `new`, for a number stored as text, such as
+    /// `InitialKeyboardIndicators`.
+    pub fn text(path: &str, name: &str, mask: u32, bits: u32) -> Result<Self> {
+        Ok(Self {
+            text: true,
+            ..Self::new(path, name, mask, bits)?
         })
     }
 
     fn read(&self) -> Option<u32> {
         let key = self.hive.key().open(&self.path).ok()?;
+        if self.text {
+            return key.get_string(&self.name).ok()?.trim().parse().ok();
+        }
         key.get_u32(&self.name).ok()
     }
 }
@@ -318,8 +333,12 @@ impl Resource for RegistryBits {
             .key()
             .create(&self.path)
             .with_context(|| format!("could not open {}\\{}", self.hive.short(), self.path))?;
-        let value = self.read().unwrap_or(0);
-        key.set_u32(&self.name, (value & !self.mask) | self.bits)?;
+        let value = (self.read().unwrap_or(0) & !self.mask) | self.bits;
+        if self.text {
+            key.set_string(&self.name, value.to_string())?;
+        } else {
+            key.set_u32(&self.name, value)?;
+        }
         Ok(())
     }
 
