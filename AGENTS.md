@@ -61,6 +61,7 @@ cd docs && npm run dev         # docs site at localhost:4321/vindu (needs Node 2
 | `src/settings/` | One file per `settings.<area>`: its config struct and `resources` function; `mod.rs` lists the areas, has the per-option `Setting` wrapper and `dword`/`string`/`absent`/`bits`/`flag` helpers |
 | `src/resource.rs` | `Resource` trait (`label`, `check`, `apply`, `effects`), `Status`, `Effect`, shared `Context` |
 | `src/tweaks.rs` | `tweaks` section: its config struct and `resources`, wrapped per option like settings |
+| `src/features.rs` | Windows optional features (Hyper-V, Sandbox) for `tweaks`: state read from the registry, changed through the DISM API (`dismapi.dll`) |
 | `src/services.rs` | `services` section: service startup type through the service control manager |
 | `src/registry.rs` | Registry resources (value, absent value or key, DWORD bits) and hive/path parsing |
 | `src/packages/` | `packages` section. `mod.rs`: config types (one map per manager); `winget.rs`: winget and Store apps (one `winget export` to check everything, `winget install`/`uninstall` per package); `scoop.rs`: scoop buckets and apps (checked in scoop's folder, changed through `scoop`), and scoop itself as the app `scoop` (`packages.scoop.enable`, required in a `scoop` section and needed by anything installed with scoop; installed from get.scoop.sh) |

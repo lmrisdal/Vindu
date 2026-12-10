@@ -15,6 +15,7 @@ use serde::Deserialize;
 use serde_norway::{Mapping, Value};
 use windows_sys::Win32::System::SystemInformation::GetPhysicallyInstalledSystemMemory;
 
+use crate::features::Feature;
 use crate::registry::RegistryBits;
 use crate::resource::{Context, Effect, Resource, Status};
 use crate::settings::{
@@ -117,6 +118,13 @@ pub struct Tweaks {
     /// AI features in Paint (Cocreator, Generative fill, Image creator).
     /// Machine-wide: needs admin.
     pub enable_paint_ai: Option<bool>,
+
+    /// Hyper-V, with its management tools (Windows features). Not on the
+    /// Home edition. Needs admin. Takes effect after a restart.
+    pub enable_hyper_v: Option<bool>,
+    /// Windows Sandbox: a throwaway desktop in a window (Windows features).
+    /// Not on the Home edition. Needs admin. Takes effect after a restart.
+    pub enable_sandbox: Option<bool>,
 
     /// Windows consumer features: apps and links Windows installs or pins
     /// for you, such as suggested Store apps. `false` sets a policy that
@@ -500,6 +508,14 @@ fn tweak_resources(t: &Tweaks, out: &mut Resources) -> Result<()> {
         }
     }
 
+    for (on, name) in [
+        (t.enable_hyper_v, "Microsoft-Hyper-V-All"),
+        (t.enable_sandbox, "Containers-DisposableClientVM"),
+    ] {
+        if let Some(on) = on {
+            out.push(Box::new(Feature { name, on }));
+        }
+    }
     if let Some(on) = t.enable_consumer_features {
         policy(
             out,
@@ -766,6 +782,8 @@ tweaks:
   enableClickToDo: false
   enableNotepadAi: false
   enablePaintAi: false
+  enableHyperV: true
+  enableSandbox: true
   enableConsumerFeatures: false
   downloadDeviceApps: false
   enableWpbt: false
@@ -775,7 +793,7 @@ tweaks:
         .unwrap();
         let mut out = Resources::new();
         resources(&config.tweaks, &mut out).unwrap();
-        assert_eq!(out.len(), 28);
+        assert_eq!(out.len(), 30);
         assert!(out.iter().any(|r| r.needs_admin()));
     }
 

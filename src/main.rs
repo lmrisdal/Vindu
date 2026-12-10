@@ -6,6 +6,7 @@ mod config;
 mod effects;
 mod elevate;
 mod export;
+mod features;
 mod modules;
 mod packages;
 mod programs;

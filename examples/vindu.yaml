@@ -318,6 +318,9 @@ tweaks:
   enableClickToDo: true # Copilot+ PCs; default: true
   enableNotepadAi: true # default: true
   enablePaintAi: true # default: true
+  # Windows features (not on Home; need a restart)
+  enableHyperV: false # default: false
+  enableSandbox: false # Windows Sandbox; default: false
   # Other
   enableConsumerFeatures: true # suggested apps; false is honored on Enterprise and Education; default: true
   downloadDeviceApps: true # manufacturer apps for devices, like Razer Synapse; default: true

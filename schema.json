@@ -3014,6 +3014,13 @@
             "null"
           ]
         },
+        "enableHyperV": {
+          "description": "Hyper-V, with its management tools (Windows features). Not on the\nHome edition. Needs admin. Takes effect after a restart.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "enableIpv6Tunnels": {
           "description": "IPv6 tunnel adapters (Teredo, 6to4 and ISATAP). Can't be `true` with\n`ipv6: disabled`. Machine-wide: needs admin. Takes effect after a\nrestart.",
           "type": [
@@ -3065,6 +3072,13 @@
         },
         "enableRecall": {
           "description": "Recall: saving snapshots of the screen, on Copilot+ PCs. `false` sets\npolicies that turn off snapshots and remove Recall. Machine-wide:\nneeds admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableSandbox": {
+          "description": "Windows Sandbox: a throwaway desktop in a window (Windows features).\nNot on the Home edition. Needs admin. Takes effect after a restart.",
           "type": [
             "boolean",
             "null"
