@@ -203,9 +203,8 @@ pub fn resources(tweaks: &Tweaks, out: &mut Resources) -> Result<()> {
 }
 
 /// The current value of every tweak, as a `tweaks` section. Tweaks whose
-/// value can't be worked out are left out. Adds the path of each tweak that
-/// is at its Windows default to `defaults`.
-pub fn capture(ctx: &mut Context, defaults: &mut Vec<String>) -> Mapping {
+/// value can't be worked out are left out.
+pub fn capture(ctx: &mut Context) -> Mapping {
     let schema = schema();
     let mut out = Mapping::new();
     for option in schema["properties"]
@@ -215,16 +214,12 @@ pub fn capture(ctx: &mut Context, defaults: &mut Vec<String>) -> Mapping {
         .map(|(k, _)| k)
     {
         let path = format!("tweaks.{option}");
-        let default = crate::export::example_default(&path);
         let value = crate::progress::spin(&format!("reading {path}"), || {
-            capture_option(schema, schema, option, default.as_ref(), ctx, &|value| {
+            capture_option(schema, schema, option, ctx, &|value| {
                 option_resources(option, value)
             })
         });
         if let Some(value) = value {
-            if default.as_ref() == Some(&value) {
-                defaults.push(path);
-            }
             out.insert(option.as_str().into(), value);
         }
     }

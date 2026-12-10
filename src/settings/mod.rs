@@ -342,12 +342,7 @@ impl Resource for Setting {
 
 /// The current value of every option in `settings`, or in one area, as a
 /// `settings` section. Options whose value can't be worked out are left out.
-/// Adds the path of each option that is at its Windows default to `defaults`.
-pub fn capture(
-    only: Option<&str>,
-    ctx: &mut Context,
-    defaults: &mut Vec<String>,
-) -> Result<Mapping> {
+pub fn capture(only: Option<&str>, ctx: &mut Context) -> Result<Mapping> {
     let schema = schema();
     let areas = schema["properties"]
         .as_object()
@@ -372,16 +367,12 @@ pub fn capture(
             .map(|(k, _)| k)
         {
             let path = format!("settings.{area}.{option}");
-            let default = crate::export::example_default(&path);
             let value = crate::progress::spin(&format!("reading {path}"), || {
-                capture_option(schema, container, option, default.as_ref(), ctx, &|value| {
+                capture_option(schema, container, option, ctx, &|value| {
                     option_resources(area, option, value)
                 })
             });
             if let Some(value) = value {
-                if default.as_ref() == Some(&value) {
-                    defaults.push(path);
-                }
                 values.insert(option.as_str().into(), value);
             }
         }
@@ -394,14 +385,11 @@ pub fn capture(
 
 /// An option's current value: the first value it can take whose resources
 /// all match the machine. Tries `true`/`false` and enum names, then what the
-/// option's registry values and other resources currently hold. Last, an
-/// option Windows hasn't stored a value for is at `default`, its Windows
-/// default.
+/// option's registry values and other resources currently hold.
 pub fn capture_option(
     schema: &serde_json::Value,
     container: &serde_json::Value,
     option: &str,
-    default: Option<&Value>,
     ctx: &mut Context,
     build: &dyn Fn(&Value) -> Result<Resources>,
 ) -> Option<Value> {
@@ -478,16 +466,7 @@ pub fn capture_option(
             }
         }
     }
-    // Not set: the default, if each of its values is either already there
-    // or missing (rather than set to something else).
-    let resources = build(default?).ok().filter(|r| !r.is_empty())?;
-    let unset = resources.iter().all(|resource| {
-        matches!(
-            resource.check(ctx),
-            Ok(Status::Ok | Status::Change { from: None, .. })
-        )
-    });
-    unset.then(|| default.cloned()).flatten()
+    None
 }
 
 /// The JSON types (`string`, `integer`, ...) a schema allows, through `$ref`
