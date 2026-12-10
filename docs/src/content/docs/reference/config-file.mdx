@@ -156,9 +156,20 @@ packages:
 
 #### `apps`
 
-Apps keyed by name, or `bucket/name` to install from a specific bucket.
+Apps keyed by name, `bucket/name` to install from a specific bucket, or the URL of an app
+manifest for an app that isn't in a bucket. The app's name is the manifest's file name without
+`.json`.
 
-- **Type:** map of app name → `true` or `false`
+```yaml
+packages:
+  scoop:
+    apps:
+      ripgrep: true
+      extras/vlc: true
+      https://github.com/lmrisdal/vindu/releases/download/dev/vindu.json: true
+```
+
+- **Type:** map of app name, `bucket/name` or manifest URL → `true` or `false`
 
 ## `programs`
 

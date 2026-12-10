@@ -2136,7 +2136,7 @@
       "type": "object",
       "properties": {
         "apps": {
-          "description": "Apps keyed by name, or `bucket/name` to install from a specific\nbucket. `true` installs the app, `false` uninstalls it.",
+          "description": "Apps keyed by name, `bucket/name` to install from a specific bucket,\nor the URL of an app manifest (`https://.../app.json`). `true`\ninstalls the app, `false` uninstalls it.",
           "type": "object",
           "additionalProperties": {
             "type": "boolean"

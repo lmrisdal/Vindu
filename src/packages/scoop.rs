@@ -133,9 +133,14 @@ fn last_line(text: &str) -> &str {
         .unwrap_or("no output")
 }
 
-/// `extras/vlc` -> `vlc`.
+/// `extras/vlc` -> `vlc`; a manifest URL `https://.../vlc.json` -> `vlc`.
 fn app_name(key: &str) -> &str {
-    key.rsplit_once('/').map_or(key, |(_, name)| name)
+    let name = key.rsplit_once('/').map_or(key, |(_, name)| name);
+    if key.contains("://") {
+        let name = name.split(['?', '#']).next().unwrap_or(name);
+        return name.strip_suffix(".json").unwrap_or(name);
+    }
+    name
 }
 
 fn is_installed(name: &str) -> Result<bool> {
@@ -182,12 +187,16 @@ pub fn capture() -> Result<Option<super::Scoop>> {
         if name == "scoop" || !current.exists() {
             continue;
         }
-        let bucket = std::fs::read_to_string(current.join("install.json"))
-            .ok()
+        // Newer scoop writes `scoop-install.json`, older `install.json`.
+        let info = ["scoop-install.json", "install.json"]
+            .iter()
+            .find_map(|file| std::fs::read_to_string(current.join(file)).ok())
             .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-            .and_then(|info| info["bucket"].as_str().map(String::from));
-        let key = match bucket {
-            Some(bucket) if bucket != "main" => format!("{bucket}/{name}"),
+            .unwrap_or_default();
+        let key = match (info["bucket"].as_str(), info["url"].as_str()) {
+            (Some(bucket), _) if bucket != "main" => format!("{bucket}/{name}"),
+            // Installed from a manifest URL rather than a bucket.
+            (None, Some(url)) if url.contains("://") => url.to_string(),
             _ => name,
         };
         scoop.apps.insert(key, true);
@@ -358,6 +367,11 @@ mod tests {
     fn app_names_drop_the_bucket() {
         assert_eq!(app_name("extras/vlc"), "vlc");
         assert_eq!(app_name("ripgrep"), "ripgrep");
+        assert_eq!(
+            app_name("https://github.com/lmrisdal/vindu/releases/download/dev/vindu.json"),
+            "vindu"
+        );
+        assert_eq!(app_name("https://example.com/foo.json?x=1"), "foo");
     }
 
     #[test]

@@ -44,8 +44,9 @@ pub struct Scoop {
     #[serde(default)]
     pub buckets: BTreeMap<String, Bucket>,
 
-    /// Apps keyed by name, or `bucket/name` to install from a specific
-    /// bucket. `true` installs the app, `false` uninstalls it.
+    /// Apps keyed by name, `bucket/name` to install from a specific bucket,
+    /// or the URL of an app manifest (`https://.../app.json`). `true`
+    /// installs the app, `false` uninstalls it.
     #[serde(default)]
     pub apps: BTreeMap<String, bool>,
 }

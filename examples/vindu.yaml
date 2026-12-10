@@ -20,7 +20,7 @@ packages:
       extras: true # a known bucket; or a git URL for any other bucket
     apps:
       ripgrep: true
-      extras/vlc: true # bucket/name to install from a specific bucket
+      extras/vlc: true # bucket/name to install from a specific bucket, or the URL of an app manifest (https://.../app.json)
 
 # Apps that vindu installs and configures. enable: true installs the program
 # and manages its settings; false uninstalls it. Dropping a program that vindu
