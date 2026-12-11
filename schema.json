@@ -454,6 +454,13 @@
             "$ref": "#/$defs/Install"
           }
         },
+        "docker": {
+          "description": "Docker Engine (`true`), from the distro's own packages (`docker.io`,\n`docker-buildx` and Compose), with `user` added to the `docker` group\nso it runs without sudo. Needs systemd. VS Code Dev Containers uses\nit from WSL, so Docker Desktop isn't needed. Uninstalling (`false`) is\nnot supported.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "enableAutomount": {
           "description": "`/etc/wsl.conf` `[automount] enabled`: mount Windows drives under\n`/mnt`.",
           "type": [
@@ -482,12 +489,31 @@
             "null"
           ]
         },
+        "git": {
+          "description": "Global git settings for `user`, in the distro's `~/.gitconfig`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GitSettings"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "hostname": {
           "description": "`/etc/wsl.conf` `[network] hostname`.",
           "type": [
             "string",
             "null"
           ]
+        },
+        "repos": {
+          "description": "Git repositories to clone for `user`, keyed by folder (`~/...` or an\nabsolute path), with the URL to clone as the value. A folder that is\nalready a repository is left alone: vindu never pulls or changes it.\nNeeds `git` in the distro (included in Ubuntu).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
         },
         "scripts": {
           "description": "Shell scripts to run inside the distro, in name order, after the\npackages. A script runs again whenever its file changes, so write it\nto be safe to run more than once. The value is the path (relative to\nthe config file that lists it), or `{ path, user }`.",
@@ -954,6 +980,55 @@
       "required": [
         "enable"
       ]
+    },
+    "GitSettings": {
+      "description": "Global git settings without a package, for `~/.gitconfig` inside a WSL\ndistro.",
+      "type": "object",
+      "properties": {
+        "defaultBranch": {
+          "description": "`init.defaultBranch`: the branch name `git init` starts with.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "editor": {
+          "description": "`core.editor`: the editor for commit messages, e.g. `code --wait`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "extraConfig": {
+          "description": "Any other global setting, keyed by its full name as `git config`\ntakes it, e.g. `url.git@github.com:.insteadOf`.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ConfigValue"
+          }
+        },
+        "pullRebase": {
+          "description": "`pull.rebase`: rebase instead of merge on `git pull`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "userEmail": {
+          "description": "`user.email`: the email address on your commits.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "userName": {
+          "description": "`user.name`: the name on your commits.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
     },
     "GithubApp": {
       "description": "An app from GitHub releases.",

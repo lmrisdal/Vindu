@@ -404,6 +404,16 @@ wsl:
       apt: # Debian-based distros only
         git: true
         build-essential: true
+      docker: true # Docker Engine from the distro's packages, `user` in the docker group; needs systemd; no Docker Desktop
+      git: # the distro's ~/.gitconfig, same options as programs.git
+        userName: Your Name
+        userEmail: you@example.com
+        defaultBranch: main
+        pullRebase: true
+        extraConfig:
+          core.autocrlf: input
+      repos: # folder: URL; cloned if missing, never pulled or changed after
+        ~/src/vindu: https://github.com/lmrisdal/Vindu.git
       scripts: # run in name order after apt; again whenever the file changes
         10-setup: wsl/setup.sh # relative to this file; runs as `user`
         20-root: { path: wsl/root.sh, user: root }

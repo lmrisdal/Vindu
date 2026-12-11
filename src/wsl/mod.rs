@@ -20,8 +20,10 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
+use crate::programs::git::GitSettings;
 use crate::resource::{Context, Effect, Resource, Status};
 
+pub use distro::{pending, read_home_file, write_home_file};
 pub use wslconfig::WslConfig;
 
 const LXSS: &str = r"Software\Microsoft\Windows\CurrentVersion\Lxss";
@@ -73,6 +75,20 @@ pub struct DistroOptions {
     /// Needs a Debian-based distro (Debian, Ubuntu, Kali, ...).
     #[serde(default)]
     pub apt: BTreeMap<String, Install>,
+    /// Docker Engine (`true`), from the distro's own packages (`docker.io`,
+    /// `docker-buildx` and Compose), with `user` added to the `docker` group
+    /// so it runs without sudo. Needs systemd. VS Code Dev Containers uses
+    /// it from WSL, so Docker Desktop isn't needed. Uninstalling (`false`) is
+    /// not supported.
+    pub docker: Option<bool>,
+    /// Global git settings for `user`, in the distro's `~/.gitconfig`.
+    pub git: Option<GitSettings>,
+    /// Git repositories to clone for `user`, keyed by folder (`~/...` or an
+    /// absolute path), with the URL to clone as the value. A folder that is
+    /// already a repository is left alone: vindu never pulls or changes it.
+    /// Needs `git` in the distro (included in Ubuntu).
+    #[serde(default)]
+    pub repos: BTreeMap<String, String>,
     /// Shell scripts to run inside the distro, in name order, after the
     /// packages. A script runs again whenever its file changes, so write it
     /// to be safe to run more than once. The value is the path (relative to
@@ -430,6 +446,10 @@ mod tests {
       wslConf:
         automount: { options: metadata, mountFsTab: false }
       apt: { git: true, build-essential: true }
+      docker: true
+      git: { userName: Lars, pullRebase: true, extraConfig: { core.autocrlf: input } }
+      repos:
+        ~/src/vindu: git@github.com:lars/vindu.git
       scripts:
         10-dotfiles: wsl/dotfiles.sh
         20-rust: { path: wsl/rust.sh, user: root }
@@ -452,6 +472,11 @@ mod tests {
             ConfValue::Bool(false)
         );
         assert_eq!(ubuntu.apt.len(), 2);
+        assert_eq!(ubuntu.docker, Some(true));
+        let git = ubuntu.git.as_ref().unwrap();
+        assert_eq!(git.user_name.as_deref(), Some("Lars"));
+        assert_eq!(git.extra_config.len(), 1);
+        assert_eq!(ubuntu.repos["~/src/vindu"], "git@github.com:lars/vindu.git");
         assert_eq!(ubuntu.scripts["10-dotfiles"].path(), "wsl/dotfiles.sh");
         assert_eq!(ubuntu.scripts["20-rust"].user(), Some("root"));
         let c = wsl.config.unwrap();
@@ -468,6 +493,7 @@ mod tests {
             "wsl:\n  distros:\n    Debian: { x: 1 }\n",
             "wsl:\n  distros:\n    Debian: { apt: { git: false } }\n",
             "wsl:\n  distros:\n    Debian: { scripts: { a: { path: x, usr: root } } }\n",
+            "wsl:\n  distros:\n    Debian: { git: { enable: true } }\n",
         ];
         for text in bad {
             assert!(Config::parse(text).is_err(), "{text}");
@@ -484,5 +510,49 @@ mod tests {
             .err()
             .unwrap();
         assert!(format!("{err:#}").contains("set twice"), "{err:#}");
+    }
+
+    #[test]
+    fn rejects_bad_dev_options() {
+        let bad = [
+            ("docker: false", "not supported"),
+            ("{ docker: true, enableSystemd: false }", "needs systemd"),
+            (
+                "{ repos: { src/vindu: https://x/y.git } }",
+                "must start with",
+            ),
+        ];
+        for (options, message) in bad {
+            let text = if options.starts_with('{') {
+                format!("wsl:\n  distros:\n    Debian: {options}\n")
+            } else {
+                format!("wsl:\n  distros:\n    Debian: {{ {options} }}\n")
+            };
+            let config = Config::parse(&text).unwrap();
+            let err = resources(&config.wsl.unwrap(), &mut Vec::new())
+                .err()
+                .unwrap();
+            assert!(format!("{err:#}").contains(message), "{err:#}");
+        }
+    }
+
+    #[test]
+    fn dev_options_become_resources() {
+        let config = Config::parse(
+            "wsl:\n  distros:\n    Debian:\n      docker: true\n      git: { userEmail: a@b.c }\n      repos: { ~/x: https://x/x.git }\n",
+        )
+        .unwrap();
+        let mut out = Vec::new();
+        resources(&config.wsl.unwrap(), &mut out).unwrap();
+        let labels: Vec<String> = out.iter().map(|r| r.label()).collect();
+        assert_eq!(
+            labels[2..],
+            [
+                "wsl distro Debian docker",
+                "wsl distro Debian docker group",
+                "wsl distro Debian git.userEmail",
+                "wsl distro Debian repo ~/x",
+            ]
+        );
     }
 }

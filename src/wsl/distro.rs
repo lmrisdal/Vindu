@@ -1,5 +1,5 @@
 //! What vindu sets up inside a distro: the default user, `/etc/wsl.conf`,
-//! apt packages and scripts, in that order.
+//! apt packages, Docker, git settings, cloned repositories and scripts, in that order.
 //!
 //! All of these run commands in the distro through `wsl.exe`. While the
 //! distro is not installed yet (on a fresh machine, during `plan`) they don't
@@ -12,6 +12,7 @@ use std::process::{Command, Stdio};
 use anyhow::{Context as _, Result, bail};
 
 use super::{DistroOptions, check_output, distro_key, is_registered, wsl_ok};
+use crate::programs::git::GitFile;
 use crate::resource::{Context, Effect, Resource, Status};
 
 /// Where vindu keeps a copy of each script that ran, inside the distro.
@@ -58,6 +59,43 @@ pub fn resources(distro: &str, o: &DistroOptions, out: &mut Vec<Box<dyn Resource
         }));
     }
 
+    match o.docker {
+        Some(true) => {
+            if o.enable_systemd == Some(false) {
+                bail!("docker needs systemd; remove `enableSystemd: false`");
+            }
+            out.push(Box::new(DockerEngine {
+                distro: distro.into(),
+            }));
+            out.push(Box::new(DockerGroup {
+                distro: distro.into(),
+                user: o.user.clone(),
+            }));
+        }
+        Some(false) => bail!("`docker: false` (uninstall) is not supported; remove it instead"),
+        None => {}
+    }
+
+    if let Some(git) = &o.git {
+        let file = GitFile::Distro {
+            distro: distro.into(),
+            user: o.user.clone(),
+        };
+        git.resources(&format!("wsl distro {distro} git"), &file, out)?;
+    }
+
+    for (path, url) in &o.repos {
+        if !(path == "~" || path.starts_with("~/") || path.starts_with('/')) {
+            bail!("repo path `{path}` must start with `~/` or `/`");
+        }
+        out.push(Box::new(Repo {
+            distro: distro.into(),
+            user: o.user.clone(),
+            path: path.clone(),
+            url: url.clone(),
+        }));
+    }
+
     for (name, script) in &o.scripts {
         let valid = !name.starts_with('.')
             && name
@@ -95,9 +133,20 @@ fn command(distro: &str, user: Option<&str>, home: bool, args: &[&str]) -> Comma
 /// Runs `sh -c script` as root in `distro`, with `args` as `$1`, `$2`, ...
 /// and `stdin` as its input, and returns its output.
 fn root_sh(distro: &str, script: &str, args: &[&str], stdin: Option<&[u8]>) -> Result<String> {
+    sh(distro, Some("root"), script, args, stdin)
+}
+
+/// Like `root_sh`, as `user` (`None`: the default user).
+fn sh(
+    distro: &str,
+    user: Option<&str>,
+    script: &str,
+    args: &[&str],
+    stdin: Option<&[u8]>,
+) -> Result<String> {
     let mut all = vec!["sh", "-c", script, "sh"];
     all.extend_from_slice(args);
-    let mut cmd = command(distro, Some("root"), false, &all);
+    let mut cmd = command(distro, user, false, &all);
     cmd.stdin(if stdin.is_some() {
         Stdio::piped()
     } else {
@@ -125,6 +174,106 @@ fn after_install(to: impl Into<String>) -> Status {
         from: None,
         to: format!("{} (after the distro is installed)", to.into()),
     }
+}
+
+/// The login name of `user` (`None`: the distro's default user), or `None`
+/// if that user doesn't exist yet.
+fn find_user(distro: &str, user: Option<&str>) -> Result<Option<String>> {
+    let out = match user {
+        Some(user) => root_sh(distro, r#"id -un "$1" 2>/dev/null || true"#, &[user], None)?,
+        None => sh(distro, None, "id -un", &[], None)?,
+    };
+    let name = out.trim();
+    Ok((!name.is_empty()).then(|| name.to_string()))
+}
+
+/// Like `find_user`, for apply, when the user must exist by now.
+fn user_name(distro: &str, user: Option<&str>) -> Result<String> {
+    find_user(distro, user)?
+        .with_context(|| format!("user {} does not exist in {distro}", user.unwrap_or("")))
+}
+
+/// For a resource that belongs to `user` in `distro`: what it will do (`to`)
+/// while the distro or the user isn't there yet, so there is nothing to
+/// check. `None` once both exist.
+pub fn pending(distro: &str, user: Option<&str>, to: &str) -> Result<Option<Status>> {
+    if !is_registered(distro) {
+        return Ok(Some(after_install(to)));
+    }
+    if find_user(distro, user)?.is_none() {
+        return Ok(Some(Status::Change {
+            from: None,
+            to: format!("{to} (after the user is created)"),
+        }));
+    }
+    Ok(None)
+}
+
+/// Shell code that sets `h` to the home folder of user `$1`.
+const HOME: &str = r#"h=$(getent passwd "$1" | cut -d: -f6); [ -n "$h" ] || exit 1"#;
+
+/// The file at `name` (relative to the home folder) of `user`, or "" if
+/// it doesn't exist.
+pub fn read_home_file(distro: &str, user: Option<&str>, name: &str) -> Result<String> {
+    let user = user_name(distro, user)?;
+    root_sh(
+        distro,
+        &format!(r#"{HOME}; cat -- "$h/$2" 2>/dev/null; true"#),
+        &[&user, name],
+        None,
+    )
+}
+
+/// Writes `text` to `name` (relative to the home folder) of `user`, owned
+/// by that user.
+pub fn write_home_file(distro: &str, user: Option<&str>, name: &str, text: &str) -> Result<()> {
+    let user = user_name(distro, user)?;
+    root_sh(
+        distro,
+        // The group is named: uutils' `chown user:` (Ubuntu 25.10+) doesn't
+        // fall back to the user's login group as GNU's does.
+        &format!(r#"{HOME}; cat > "$h/$2" && chown "$1:$(id -gn "$1")" "$h/$2""#),
+        &[&user, name],
+        Some(text.as_bytes()),
+    )?;
+    Ok(())
+}
+
+/// Installed dpkg packages in `distro`, from one `dpkg-query` per run.
+fn apt_installed<'a>(ctx: &'a mut Context, distro: &str) -> Result<&'a mut HashSet<String>> {
+    let id = distro.to_lowercase();
+    if !ctx.wsl.apt.contains_key(&id) {
+        let out = root_sh(
+            distro,
+            r#"dpkg-query -W -f='${Package}\t${db:Status-Status}\n'"#,
+            &[],
+            None,
+        )
+        .context("apt packages need a Debian-based distro")?;
+        let installed = out
+            .lines()
+            .filter_map(|l| l.split_once('\t'))
+            .filter(|(_, status)| *status == "installed")
+            .map(|(name, _)| name.to_string())
+            .collect();
+        ctx.wsl.apt.insert(id.clone(), installed);
+    }
+    Ok(ctx.wsl.apt.get_mut(&id).expect("just inserted"))
+}
+
+/// `apt-get update`, once per distro and run.
+fn apt_update(ctx: &mut Context, distro: &str) -> Result<()> {
+    let id = distro.to_lowercase();
+    if !ctx.wsl.apt_updated.contains(&id) {
+        root_sh(
+            distro,
+            "DEBIAN_FRONTEND=noninteractive apt-get update -q",
+            &[],
+            None,
+        )?;
+        ctx.wsl.apt_updated.insert(id);
+    }
+    Ok(())
 }
 
 /// Before running anything in `distro` during apply: if its `wsl.conf`
@@ -282,30 +431,6 @@ pub struct AptPackage {
     pub package: String,
 }
 
-impl AptPackage {
-    /// Installed packages, from one `dpkg-query` per distro.
-    fn installed<'a>(&self, ctx: &'a mut Context) -> Result<&'a mut HashSet<String>> {
-        let id = self.distro.to_lowercase();
-        if !ctx.wsl.apt.contains_key(&id) {
-            let out = root_sh(
-                &self.distro,
-                r#"dpkg-query -W -f='${Package}\t${db:Status-Status}\n'"#,
-                &[],
-                None,
-            )
-            .context("apt packages need a Debian-based distro")?;
-            let installed = out
-                .lines()
-                .filter_map(|l| l.split_once('\t'))
-                .filter(|(_, status)| *status == "installed")
-                .map(|(name, _)| name.to_string())
-                .collect();
-            ctx.wsl.apt.insert(id.clone(), installed);
-        }
-        Ok(ctx.wsl.apt.get_mut(&id).expect("just inserted"))
-    }
-}
-
 impl Resource for AptPackage {
     fn label(&self) -> String {
         format!("wsl distro {} apt {}", self.distro, self.package)
@@ -315,7 +440,52 @@ impl Resource for AptPackage {
         if !is_registered(&self.distro) {
             return Ok(after_install("install"));
         }
-        Ok(if self.installed(ctx)?.contains(&self.package) {
+        Ok(
+            if apt_installed(ctx, &self.distro)?.contains(&self.package) {
+                Status::Ok
+            } else {
+                Status::Change {
+                    from: None,
+                    to: "install".into(),
+                }
+            },
+        )
+    }
+
+    fn apply(&self, ctx: &mut Context) -> Result<()> {
+        prepare(ctx, &self.distro)?;
+        apt_update(ctx, &self.distro)?;
+        root_sh(
+            &self.distro,
+            r#"DEBIAN_FRONTEND=noninteractive apt-get install -y -q -- "$1""#,
+            &[&self.package],
+            None,
+        )?;
+        apt_installed(ctx, &self.distro)?.insert(self.package.clone());
+        Ok(())
+    }
+}
+
+/// Docker Engine from the distro's own packages. The `docker.io` package
+/// enables its systemd service itself.
+pub struct DockerEngine {
+    pub distro: String,
+}
+
+impl Resource for DockerEngine {
+    fn label(&self) -> String {
+        format!("wsl distro {} docker", self.distro)
+    }
+
+    fn check(&self, ctx: &mut Context) -> Result<Status> {
+        if !is_registered(&self.distro) {
+            return Ok(after_install("install"));
+        }
+        let installed = apt_installed(ctx, &self.distro)?;
+        let has = |p: &str| installed.contains(p);
+        // Compose is `docker-compose-v2` in Ubuntu, `docker-compose` in Debian.
+        let compose = has("docker-compose-v2") || has("docker-compose");
+        Ok(if has("docker.io") && has("docker-buildx") && compose {
             Status::Ok
         } else {
             Status::Change {
@@ -327,23 +497,136 @@ impl Resource for AptPackage {
 
     fn apply(&self, ctx: &mut Context) -> Result<()> {
         prepare(ctx, &self.distro)?;
-        let id = self.distro.to_lowercase();
-        if !ctx.wsl.apt_updated.contains(&id) {
-            root_sh(
-                &self.distro,
-                "DEBIAN_FRONTEND=noninteractive apt-get update -q",
-                &[],
-                None,
-            )?;
-            ctx.wsl.apt_updated.insert(id);
-        }
+        apt_update(ctx, &self.distro)?;
         root_sh(
             &self.distro,
-            r#"DEBIAN_FRONTEND=noninteractive apt-get install -y -q -- "$1""#,
-            &[&self.package],
+            r#"compose=docker-compose-v2
+apt-cache show "$compose" >/dev/null 2>&1 || compose=docker-compose
+DEBIAN_FRONTEND=noninteractive apt-get install -y -q docker.io docker-buildx "$compose""#,
+            &[],
             None,
         )?;
-        self.installed(ctx)?.insert(self.package.clone());
+        // Read the package list again, so other resources see what came with it.
+        ctx.wsl.apt.remove(&self.distro.to_lowercase());
+        Ok(())
+    }
+}
+
+/// The user in the `docker` group, so `docker` works without sudo.
+pub struct DockerGroup {
+    pub distro: String,
+    pub user: Option<String>,
+}
+
+impl Resource for DockerGroup {
+    fn label(&self) -> String {
+        format!("wsl distro {} docker group", self.distro)
+    }
+
+    fn check(&self, _ctx: &mut Context) -> Result<Status> {
+        if let Some(status) = pending(&self.distro, self.user.as_deref(), "add user")? {
+            return Ok(status);
+        }
+        let user = user_name(&self.distro, self.user.as_deref())?;
+        let groups = root_sh(&self.distro, r#"id -nG "$1""#, &[&user], None)?;
+        Ok(
+            if user == "root" || groups.split_whitespace().any(|g| g == "docker") {
+                Status::Ok
+            } else {
+                Status::Change {
+                    from: None,
+                    to: format!("add {user}"),
+                }
+            },
+        )
+    }
+
+    fn apply(&self, ctx: &mut Context) -> Result<()> {
+        prepare(ctx, &self.distro)?;
+        let user = user_name(&self.distro, self.user.as_deref())?;
+        root_sh(
+            &self.distro,
+            r#"getent group docker >/dev/null || groupadd --system docker || exit 1
+usermod -aG docker "$1""#,
+            &[&user],
+            None,
+        )?;
+        // A new group takes effect in new sessions.
+        ctx.wsl.needs_restart.insert(self.distro.to_lowercase());
+        Ok(())
+    }
+
+    fn effects(&self) -> Vec<Effect> {
+        vec![Effect::RestartWsl]
+    }
+}
+
+/// A git repository, cloned if its folder is missing and left alone after.
+pub struct Repo {
+    pub distro: String,
+    pub user: Option<String>,
+    /// `~/...` or an absolute path.
+    pub path: String,
+    pub url: String,
+}
+
+/// Shell code that sets `p` to path `$2`, with `~` as the home folder `h`.
+const REPO_PATH: &str = r#"p="$2"; case "$p" in "~") p="$h" ;; "~/"*) p="$h/${p#"~/"}" ;; esac"#;
+
+impl Resource for Repo {
+    fn label(&self) -> String {
+        format!("wsl distro {} repo {}", self.distro, self.path)
+    }
+
+    fn check(&self, _ctx: &mut Context) -> Result<Status> {
+        let to = format!("clone {}", self.url);
+        if let Some(status) = pending(&self.distro, self.user.as_deref(), &to)? {
+            return Ok(status);
+        }
+        let user = user_name(&self.distro, self.user.as_deref())?;
+        let found = root_sh(
+            &self.distro,
+            &format!(
+                r#"{HOME}; {REPO_PATH}
+if [ -e "$p/.git" ]; then echo repo
+elif [ -n "$(ls -A "$p" 2>/dev/null)" ]; then echo other
+fi"#
+            ),
+            &[&user, &self.path],
+            None,
+        )?;
+        match found.trim() {
+            "repo" => Ok(Status::Ok),
+            "other" => bail!("{} exists and is not a git repository", self.path),
+            _ => Ok(Status::Change { from: None, to }),
+        }
+    }
+
+    fn shows_output(&self) -> bool {
+        true
+    }
+
+    fn apply(&self, ctx: &mut Context) -> Result<()> {
+        prepare(ctx, &self.distro)?;
+        let user = user_name(&self.distro, self.user.as_deref())?;
+        // Runs as the user, with output shown, so git can ask for a password.
+        // A host seen for the first time is trusted rather than asked about.
+        let script = format!(
+            r#"{HOME}; {REPO_PATH}
+mkdir -p "$(dirname "$p")" || exit 1
+GIT_SSH_COMMAND="ssh -o StrictHostKeyChecking=accept-new" git clone -- "$3" "$p""#
+        );
+        let status = command(
+            &self.distro,
+            Some(&user),
+            true,
+            &["sh", "-c", &script, "sh", &user, &self.path, &self.url],
+        )
+        .status()
+        .context("could not run wsl.exe")?;
+        if !status.success() {
+            bail!("git clone {} failed ({status})", self.url);
+        }
         Ok(())
     }
 }

@@ -254,7 +254,7 @@ const wslBody = [
   "## `wsl`",
   options(wsl, ["wsl"], { distros: "[Distro options](#distro-options)", config: "[`.wslconfig` options](#wslconfig-options)" }),
   "## Distro options",
-  `Each entry under \`wsl.distros\` is \`true\` to only install the distro, or a map of these options. Inside the distro, vindu sets things up in this order: user, \`/etc/wsl.conf\`, apt packages, scripts.`,
+  `Each entry under \`wsl.distros\` is \`true\` to only install the distro, or a map of these options. Inside the distro, vindu sets things up in this order: user, \`/etc/wsl.conf\`, apt packages, Docker, git settings, repos, scripts.`,
   options(defs.DistroOptions, ["wsl", "distros", distroName]),
   "## Script options",
   `A script is a path, or a map with these keys: \`{ path: wsl/root.sh, user: root }\`. vindu keeps a copy of each script that ran in \`/var/lib/vindu/scripts\` inside the distro and runs it again whenever the file differs.`,
@@ -265,7 +265,7 @@ const wslBody = [
 ];
 write(
   new URL("wsl.mdx", out),
-  page({ title: "WSL", description: "The wsl section: distros, wsl.conf, apt packages, scripts and .wslconfig.", body: wslBody.join("\n\n") }),
+  page({ title: "WSL", description: "The wsl section: distros, wsl.conf, apt packages, Docker, git, repos, scripts and .wslconfig.", body: wslBody.join("\n\n") }),
 );
 
 console.log(`reference: ${areas.length} settings pages, ${programs.length} program pages, tweaks.mdx and wsl.mdx`);
