@@ -249,7 +249,7 @@ const distroExample = exampleNode(["wsl", "distros"])?.items?.find((p) => isMap(
 const distroName = distroExample ? String(distroExample.key) : "Ubuntu-24.04";
 const wslBody = [
   inline(schema.properties.wsl.description),
-  "Having a `wsl` section at all installs WSL itself, which needs admin rights and may ask for a restart. Run `vindu apply` again after restarting. See [Setting Up WSL](/vindu/guides/wsl/) for a walkthrough.",
+  "Having a `wsl` section at all installs WSL itself, which needs admin rights and may ask for a restart. Run `vindu apply` again after restarting. See [Setting Up WSL](/Vindu/guides/wsl/) for a walkthrough.",
   `\`\`\`yaml\n${exampleBlock(["wsl"])}\n\`\`\``,
   "## `wsl`",
   options(wsl, ["wsl"], { distros: "[Distro options](#distro-options)", config: "[`.wslconfig` options](#wslconfig-options)" }),

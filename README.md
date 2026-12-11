@@ -35,12 +35,12 @@ settings:
 ## Install
 
 Download `vindu-setup-<version>.exe` from the
-[latest release](https://github.com/lmrisdal/vindu/releases/latest). It installs
+[latest release](https://github.com/lmrisdal/Vindu/releases/latest). It installs
 per user and adds Vindu to your PATH; no admin rights needed. Or with
 [scoop](https://scoop.sh):
 
 ```
-scoop install https://github.com/lmrisdal/vindu/releases/latest/download/vindu.json
+scoop install https://github.com/lmrisdal/Vindu/releases/latest/download/vindu.json
 ```
 
 Vindu is only tested on Windows 11.

@@ -5,7 +5,7 @@ description: Define a program Vindu doesn't know in a YAML file, with its packag
 
 A module adds a program to `programs` without changing Vindu. It is a YAML file that says which
 package to install, which options the program takes, and what each option changes on the machine.
-Once the config lists it in [`modules`](/vindu/reference/config-file/#modules), the program works
+Once the config lists it in [`modules`](/Vindu/reference/config-file/#modules), the program works
 like a built-in one: `plan` shows its changes, `enable: false` uninstalls it, and dropping it
 uninstalls the package Vindu installed.
 
@@ -63,7 +63,7 @@ program.
 `package` is the package to install the program from, written as for a program:
 `winget:<id>`, `msstore:<id>`, `scoop:<name>` or `github:<owner>/<repo>`. Leave it out for a
 program with no package. A `github:` package whose release has several Windows files needs an
-`asset`: give it under [`packages.github`](/vindu/reference/config-file/#github), and the program
+`asset`: give it under [`packages.github`](/Vindu/reference/config-file/#github), and the program
 uses it too (the same goes for `version`). `requires` lists other packages the program needs; they are installed
 with it, and uninstalled once no program needs them if Vindu installed them.
 
@@ -179,5 +179,5 @@ keys from the JSON or INI file, deletes the file, or runs `undo`, which a `run` 
 ## Sharing a module
 
 A module can be put anywhere on the web and listed with its `url` and `sha256`; see
-[`modules`](/vindu/reference/config-file/#modules). Read a module before you use it: its `run`
+[`modules`](/Vindu/reference/config-file/#modules). Read a module before you use it: its `run`
 commands run as you.

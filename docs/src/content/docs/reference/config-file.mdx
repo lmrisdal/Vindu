@@ -19,12 +19,12 @@ wsl: {} # Windows Subsystem for Linux
 
 Unknown keys anywhere in the file are an error, so typos are caught before anything changes.
 Collections of named things (packages, services, registry keys, distros, scripts) are maps keyed by name,
-which lets several files add to them; see [Splitting the Config](/vindu/guides/splitting-config/).
+which lets several files add to them; see [Splitting the Config](/Vindu/guides/splitting-config/).
 
 For editor autocomplete and validation, put this on the first line:
 
 ```yaml
-# yaml-language-server: $schema=https://raw.githubusercontent.com/lmrisdal/vindu/main/schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/lmrisdal/Vindu/main/schema.json
 ```
 
 ## `imports`
@@ -80,7 +80,7 @@ uninstalls it, and `plan` shows it first:
 ```
 
 To keep a package Vindu installed but stop managing it, run
-[`vindu forget`](/vindu/reference/cli/#vindu-forget) before or after removing it from the config.
+[`vindu forget`](/Vindu/reference/cli/#vindu-forget) before or after removing it from the config.
 
 A package that was already installed when you added it to the config is not recorded, so
 removing it from the config leaves it installed. Set it to `false` to uninstall it.
@@ -187,7 +187,7 @@ packages:
     apps:
       ripgrep: true
       extras/vlc: true
-      https://github.com/lmrisdal/vindu/releases/download/dev/vindu.json: true
+      https://github.com/lmrisdal/Vindu/releases/download/dev/vindu.json: true
 ```
 
 - **Type:** map of app name, `bucket/name` or manifest URL → `true` or `false`
@@ -291,7 +291,7 @@ Removing an entry from the config leaves the app as it is. Without administrator
 can only see the current user's apps, so an app removed for you but still installed for another
 user or provisioned shows as already done.
 
-[`examples/debloat.yaml`](https://github.com/lmrisdal/vindu/blob/main/examples/debloat.yaml) lists
+[`examples/debloat.yaml`](https://github.com/lmrisdal/Vindu/blob/main/examples/debloat.yaml) lists
 apps that are safe to remove, from the [Win11Debloat](https://github.com/Raphire/Win11Debloat)
 project. Copy it next to your config, delete the lines for apps you want to keep, and import it:
 
@@ -324,7 +324,7 @@ doesn't know can be added with a [module](#modules).
 
 Programs defined in module files instead of in Vindu, keyed by the name the program gets under
 `programs`. A module says which package to install, which options the program takes, and what
-they turn into. See [Writing a Module](/vindu/guides/modules/) for the file format.
+they turn into. See [Writing a Module](/Vindu/guides/modules/) for the file format.
 
 ```yaml
 modules:
@@ -357,22 +357,22 @@ Settings app. Every option is optional: leave out what you don't want Vindu to m
 
 | Area                                                         | What it covers                                                    |
 | ------------------------------------------------------------ | ----------------------------------------------------------------- |
-| [`personalization`](/vindu/reference/settings/personalization/) | Dark mode, accent color, transparency, wallpaper, lock screen     |
-| [`desktop`](/vindu/reference/settings/desktop/)              | Desktop icons                                                     |
-| [`taskbar`](/vindu/reference/settings/taskbar/)              | Alignment, search, buttons, clock, behaviors                      |
-| [`start`](/vindu/reference/settings/start/)                  | Start menu layout and recommendations                             |
-| [`search`](/vindu/reference/settings/search/)                | Web results, search highlights, history, SafeSearch               |
-| [`explorer`](/vindu/reference/settings/explorer/)            | File Explorer and Folder Options                                  |
-| [`mouse`](/vindu/reference/settings/mouse/)                  | Pointer speed and precision, buttons, scrolling                   |
-| [`keyboard`](/vindu/reference/settings/keyboard/)            | Repeat rate, cursor blink, typing, input language hotkeys         |
-| [`accessibility`](/vindu/reference/settings/accessibility/)  | Visual effects, text size, Sticky/Filter/Toggle keys              |
-| [`multitasking`](/vindu/reference/settings/multitasking/)    | Snap windows, Alt+Tab, title bar shake                            |
-| [`notifications`](/vindu/reference/settings/notifications/)  | Notifications, lock screen, tips                                  |
-| [`privacy`](/vindu/reference/settings/privacy/)              | Advertising ID, diagnostics, location, activity history           |
-| [`system`](/vindu/reference/settings/system/)                | Clipboard, Storage Sense, nearby sharing, developer settings      |
-| [`gaming`](/vindu/reference/settings/gaming/)                | Game Bar, Game Mode, captures                                     |
-| [`region`](/vindu/reference/settings/region/)                | Date and time formats, first day of week, number formats          |
-| [`windowsUpdate`](/vindu/reference/settings/windowsUpdate/)  | Windows Update advanced options                                   |
+| [`personalization`](/Vindu/reference/settings/personalization/) | Dark mode, accent color, transparency, wallpaper, lock screen     |
+| [`desktop`](/Vindu/reference/settings/desktop/)              | Desktop icons                                                     |
+| [`taskbar`](/Vindu/reference/settings/taskbar/)              | Alignment, search, buttons, clock, behaviors                      |
+| [`start`](/Vindu/reference/settings/start/)                  | Start menu layout and recommendations                             |
+| [`search`](/Vindu/reference/settings/search/)                | Web results, search highlights, history, SafeSearch               |
+| [`explorer`](/Vindu/reference/settings/explorer/)            | File Explorer and Folder Options                                  |
+| [`mouse`](/Vindu/reference/settings/mouse/)                  | Pointer speed and precision, buttons, scrolling                   |
+| [`keyboard`](/Vindu/reference/settings/keyboard/)            | Repeat rate, cursor blink, typing, input language hotkeys         |
+| [`accessibility`](/Vindu/reference/settings/accessibility/)  | Visual effects, text size, Sticky/Filter/Toggle keys              |
+| [`multitasking`](/Vindu/reference/settings/multitasking/)    | Snap windows, Alt+Tab, title bar shake                            |
+| [`notifications`](/Vindu/reference/settings/notifications/)  | Notifications, lock screen, tips                                  |
+| [`privacy`](/Vindu/reference/settings/privacy/)              | Advertising ID, diagnostics, location, activity history           |
+| [`system`](/Vindu/reference/settings/system/)                | Clipboard, Storage Sense, nearby sharing, developer settings      |
+| [`gaming`](/Vindu/reference/settings/gaming/)                | Game Bar, Game Mode, captures                                     |
+| [`region`](/Vindu/reference/settings/region/)                | Date and time formats, first day of week, number formats          |
+| [`windowsUpdate`](/Vindu/reference/settings/windowsUpdate/)  | Windows Update advanced options                                   |
 
 Most settings change the current user only. A few are machine-wide (they write to `HKLM`) and need
 Vindu to run as administrator; their descriptions say so.
@@ -382,7 +382,7 @@ Vindu to run as administrator; their descriptions say so.
 Changes without a page in the Settings app: policies, boot and hardware behavior, the classic
 right-click menu, AI features and more. Each tweak is one option, shown in the plan by its own
 name. Most are machine-wide and need Vindu to run as administrator. See the
-[Tweaks reference](/vindu/reference/tweaks/) for every option.
+[Tweaks reference](/Vindu/reference/tweaks/) for every option.
 
 ```yaml
 tweaks:
@@ -437,8 +437,8 @@ up, and the plan names the option instead of the registry value.
 ## `wsl`
 
 Windows Subsystem for Linux: installs WSL and the listed distros, sets up each distro, and manages
-`.wslconfig`. See the [WSL reference](/vindu/reference/wsl/) for every option, and
-[Setting Up WSL](/vindu/guides/wsl/) for a walkthrough.
+`.wslconfig`. See the [WSL reference](/Vindu/reference/wsl/) for every option, and
+[Setting Up WSL](/Vindu/guides/wsl/) for a walkthrough.
 
 ```yaml
 wsl:

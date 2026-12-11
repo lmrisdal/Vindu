@@ -163,7 +163,7 @@ fn sorted(map: Mapping) -> Mapping {
 /// The YAML text for an exported config.
 pub fn to_yaml(config: &Mapping) -> Result<String> {
     let header = "# yaml-language-server: \
-                  $schema=https://raw.githubusercontent.com/lmrisdal/vindu/main/schema.json\n\
+                  $schema=https://raw.githubusercontent.com/lmrisdal/Vindu/main/schema.json\n\
                   # Written by `vindu export` from this machine's current state.\n\
                   # Review it before applying: it lists everything vindu could read,\n\
                   # including Windows defaults and apps that came with the PC.\n\n";

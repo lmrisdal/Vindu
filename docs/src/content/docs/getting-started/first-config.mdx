@@ -12,7 +12,7 @@ import { Aside, Steps } from "@astrojs/starlight/components";
    Make a folder for your config, for example a Git repository, and create `vindu.yaml` in it:
 
    ```yaml
-   # yaml-language-server: $schema=https://raw.githubusercontent.com/lmrisdal/vindu/main/schema.json
+   # yaml-language-server: $schema=https://raw.githubusercontent.com/lmrisdal/Vindu/main/schema.json
 
    packages:
      winget:
@@ -88,8 +88,8 @@ Settings are grouped by area, `settings.<area>.<option>`, and named after the la
 Windows Settings app. Booleans are positive (`showHidden`, `enableGameMode`), and options with more
 than two choices take a named value (`launchTo: thisPc`).
 
-- The [configuration reference](/vindu/reference/config-file/) lists every section and option.
-- [`examples/vindu.yaml`](https://github.com/lmrisdal/vindu/blob/main/examples/vindu.yaml) uses
+- The [configuration reference](/Vindu/reference/config-file/) lists every section and option.
+- [`examples/vindu.yaml`](https://github.com/lmrisdal/Vindu/blob/main/examples/vindu.yaml) uses
   every option once, with its Windows default in a comment.
 
 Unknown keys are an error, so a misspelled option is reported instead of silently ignored.
@@ -104,4 +104,4 @@ vindu plan -c C:\Users\me\dotfiles\desktop.yaml
 $env:VINDU_CONFIG = "C:\Users\me\dotfiles\desktop.yaml"
 ```
 
-As a config grows, split it into several files with [`imports`](/vindu/guides/splitting-config/).
+As a config grows, split it into several files with [`imports`](/Vindu/guides/splitting-config/).

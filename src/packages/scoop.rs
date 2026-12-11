@@ -374,7 +374,7 @@ mod tests {
         assert_eq!(app_name("extras/vlc"), "vlc");
         assert_eq!(app_name("ripgrep"), "ripgrep");
         assert_eq!(
-            app_name("https://github.com/lmrisdal/vindu/releases/download/dev/vindu.json"),
+            app_name("https://github.com/lmrisdal/Vindu/releases/download/dev/vindu.json"),
             "vindu"
         );
         assert_eq!(app_name("https://example.com/foo.json?x=1"), "foo");

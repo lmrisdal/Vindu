@@ -5,7 +5,7 @@ import starlight from "@astrojs/starlight";
 // https://astro.build/config
 export default defineConfig({
   site: "https://lmrisdal.github.io",
-  base: "/vindu",
+  base: "/Vindu",
   // MDX in this Astro version doesn't pick up the GFM default, so tables
   // don't render without this.
   markdown: { gfm: true },
@@ -18,7 +18,7 @@ export default defineConfig({
       components: {
         Header: "./src/components/Header.astro",
       },
-      social: [{ icon: "github", label: "GitHub", href: "https://github.com/lmrisdal/vindu" }],
+      social: [{ icon: "github", label: "GitHub", href: "https://github.com/lmrisdal/Vindu" }],
       sidebar: [
         {
           label: "Getting Started",
