@@ -11,7 +11,7 @@ use std::process::{Command, Stdio};
 
 use anyhow::{Context as _, Result, bail};
 
-use super::{DistroOptions, check_output, distro_key, is_registered, wsl_ok};
+use super::{DistroOptions, ScriptSource, check_output, distro_key, is_registered, wsl_ok};
 use crate::programs::git::GitFile;
 use crate::resource::{Context, Effect, Resource, Status};
 
@@ -107,7 +107,7 @@ pub fn resources(distro: &str, o: &DistroOptions, out: &mut Vec<Box<dyn Resource
         out.push(Box::new(ScriptRun {
             distro: distro.into(),
             name: name.clone(),
-            path: script.path().into(),
+            source: script.source().with_context(|| format!("script {name}"))?,
             user: script.user().or(o.user.as_deref()).map(str::to_string),
         }));
     }
@@ -636,16 +636,18 @@ GIT_SSH_COMMAND="ssh -o StrictHostKeyChecking=accept-new" git clone -- "$3" "$p"
 pub struct ScriptRun {
     pub distro: String,
     pub name: String,
-    /// Windows path of the script file.
-    pub path: String,
+    pub source: ScriptSource,
     pub user: Option<String>,
 }
 
 impl ScriptRun {
     /// The script, with Windows line endings turned into Linux ones.
     fn content(&self) -> Result<String> {
-        let text = std::fs::read_to_string(&self.path)
-            .with_context(|| format!("could not read script {}", self.path))?;
+        let text = match &self.source {
+            ScriptSource::File(path) => std::fs::read_to_string(path)
+                .with_context(|| format!("could not read script {path}"))?,
+            ScriptSource::Inline(text) => text.clone(),
+        };
         Ok(text.replace("\r\n", "\n"))
     }
 

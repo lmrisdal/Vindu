@@ -88,9 +88,10 @@ pub struct DistroOptions {
     #[serde(default)]
     pub repos: BTreeMap<String, String>,
     /// Shell scripts to run inside the distro, in name order, after the
-    /// packages. A script runs again whenever its file changes, so write it
-    /// to be safe to run more than once. The value is the path (relative to
-    /// the config file that lists it), or `{ path, user }`.
+    /// packages. A script runs again whenever it changes, so write it to be
+    /// safe to run more than once. The value is a file path (relative to the
+    /// config file that lists it), the script itself written as a YAML block
+    /// (`|`), or `{ path, user }` or `{ run, user }`.
     #[serde(default)]
     pub scripts: BTreeMap<String, Script>,
 }
@@ -167,35 +168,55 @@ impl JsonSchema for Install {
     }
 }
 
-/// A script: its path, or a path and the user to run it as.
+/// A script: a file path or the script itself, alone or with the user to
+/// run it as.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum Script {
-    Path(String),
+    /// A file path, or the script itself when it has more than one line
+    /// (written as a YAML block, `|`).
+    Text(String),
     Options(ScriptOptions),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ScriptOptions {
-    /// The script file, relative to the config file that lists it.
-    pub path: String,
+    /// The script file, relative to the config file that lists it. Give
+    /// this or `run`.
+    pub path: Option<String>,
+    /// The script itself. Give this or `path`.
+    pub run: Option<String>,
     /// The Linux user to run it as, e.g. `root`. Default: the distro's
     /// `user`, or its default user.
     pub user: Option<String>,
 }
 
+/// Where a script's code comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ScriptSource {
+    /// A file, by its Windows path.
+    File(String),
+    /// The script itself, from the config.
+    Inline(String),
+}
+
 impl Script {
-    pub fn path(&self) -> &str {
-        match self {
-            Script::Path(p) => p,
-            Script::Options(o) => &o.path,
-        }
+    pub fn source(&self) -> Result<ScriptSource> {
+        Ok(match self {
+            Script::Text(text) if text.contains('\n') => ScriptSource::Inline(text.clone()),
+            Script::Text(path) => ScriptSource::File(path.clone()),
+            Script::Options(o) => match (&o.path, &o.run) {
+                (Some(path), None) => ScriptSource::File(path.clone()),
+                (None, Some(run)) => ScriptSource::Inline(run.clone()),
+                _ => bail!("give either `path` or `run`"),
+            },
+        })
     }
 
     fn user(&self) -> Option<&str> {
         match self {
-            Script::Path(_) => None,
+            Script::Text(_) => None,
             Script::Options(o) => o.user.as_deref(),
         }
     }
@@ -451,6 +472,10 @@ mod tests {
       scripts:
         10-dotfiles: wsl/dotfiles.sh
         20-rust: { path: wsl/rust.sh, user: root }
+        30-shell: |
+          set -eu
+          echo hi
+        40-root: { run: apt-get clean, user: root }
   config:
     memory: 8GB
     swap: 0
@@ -475,7 +500,18 @@ mod tests {
         assert_eq!(git.user_name.as_deref(), Some("Lars"));
         assert_eq!(git.extra_config.len(), 1);
         assert_eq!(ubuntu.repos["~/src/vindu"], "git@github.com:lars/vindu.git");
-        assert_eq!(ubuntu.scripts["10-dotfiles"].path(), "wsl/dotfiles.sh");
+        assert_eq!(
+            ubuntu.scripts["10-dotfiles"].source().unwrap(),
+            ScriptSource::File("wsl/dotfiles.sh".into())
+        );
+        assert_eq!(
+            ubuntu.scripts["30-shell"].source().unwrap(),
+            ScriptSource::Inline("set -eu\necho hi\n".into())
+        );
+        assert_eq!(
+            ubuntu.scripts["40-root"].source().unwrap(),
+            ScriptSource::Inline("apt-get clean".into())
+        );
         assert_eq!(ubuntu.scripts["20-rust"].user(), Some("root"));
         let c = wsl.config.unwrap();
         assert_eq!(c.memory, Some(Size::Text("8GB".into())));
@@ -522,6 +558,14 @@ mod tests {
             (
                 "{ repos: { src/vindu: https://x/y.git } }",
                 "must start with",
+            ),
+            (
+                "{ scripts: { a: { user: root } } }",
+                "either `path` or `run`",
+            ),
+            (
+                "{ scripts: { a: { path: a.sh, run: ls } } }",
+                "either `path` or `run`",
             ),
         ];
         for (options, message) in bad {

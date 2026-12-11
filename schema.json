@@ -516,7 +516,7 @@
           "default": {}
         },
         "scripts": {
-          "description": "Shell scripts to run inside the distro, in name order, after the\npackages. A script runs again whenever its file changes, so write it\nto be safe to run more than once. The value is the path (relative to\nthe config file that lists it), or `{ path, user }`.",
+          "description": "Shell scripts to run inside the distro, in name order, after the\npackages. A script runs again whenever it changes, so write it to be\nsafe to run more than once. The value is a file path (relative to the\nconfig file that lists it), the script itself written as a YAML block\n(`|`), or `{ path, user }` or `{ run, user }`.",
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/Script"
@@ -2385,9 +2385,10 @@
       ]
     },
     "Script": {
-      "description": "A script: its path, or a path and the user to run it as.",
+      "description": "A script: a file path or the script itself, alone or with the user to\nrun it as.",
       "anyOf": [
         {
+          "description": "A file path, or the script itself when it has more than one line\n(written as a YAML block, `|`).",
           "type": "string"
         },
         {
@@ -2399,8 +2400,18 @@
       "type": "object",
       "properties": {
         "path": {
-          "description": "The script file, relative to the config file that lists it.",
-          "type": "string"
+          "description": "The script file, relative to the config file that lists it. Give\nthis or `run`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "run": {
+          "description": "The script itself. Give this or `path`.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "user": {
           "description": "The Linux user to run it as, e.g. `root`. Default: the distro's\n`user`, or its default user.",
@@ -2410,10 +2421,7 @@
           ]
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "path"
-      ]
+      "additionalProperties": false
     },
     "Search": {
       "type": "object",

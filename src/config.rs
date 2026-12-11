@@ -280,7 +280,8 @@ impl Merger {
 
 /// Script paths under `wsl.distros.<distro>.scripts` are relative to the file
 /// that lists them; make them relative to `base` (that file's folder) before
-/// the files are merged and that is lost.
+/// the files are merged and that is lost. A value with more than one line is
+/// the script itself, not a path.
 fn resolve_script_paths(map: &mut Mapping, base: &Path) {
     let Some(Value::Mapping(wsl)) = map.get_mut("wsl") else {
         return;
@@ -297,6 +298,7 @@ fn resolve_script_paths(map: &mut Mapping, base: &Path) {
         };
         for (_, script) in scripts.iter_mut() {
             let path = match script {
+                Value::String(text) if text.contains('\n') => continue,
                 Value::String(path) => path,
                 Value::Mapping(options) => match options.get_mut("path") {
                     Some(Value::String(path)) => path,
@@ -410,6 +412,7 @@ mod tests {
     use super::*;
     use crate::packages::{Bucket, WingetApp, WingetOptions};
     use crate::settings::explorer::LaunchTo;
+    use crate::wsl::ScriptSource;
 
     #[test]
     fn parses_full_example() {
@@ -559,7 +562,7 @@ registry:
                 (
                     "vindu.yaml",
                     "imports: [wsl/dev.yaml]\n\
-                     wsl: { distros: { Debian: { scripts: { a: setup.sh } } } }\n",
+                     wsl: { distros: { Debian: { scripts: { a: setup.sh, c: \"echo\\nhi\" } } } }\n",
                 ),
                 (
                     "wsl/dev.yaml",
@@ -569,13 +572,15 @@ registry:
         );
         let cfg = Config::load(&dir.join("vindu.yaml")).unwrap();
         let scripts = &cfg.wsl.unwrap().distros["Debian"].0.scripts;
+        let file = |p: std::path::PathBuf| ScriptSource::File(p.display().to_string());
+        assert_eq!(scripts["a"].source().unwrap(), file(dir.join("setup.sh")));
         assert_eq!(
-            scripts["a"].path(),
-            dir.join("setup.sh").display().to_string()
+            scripts["b"].source().unwrap(),
+            file(dir.join("wsl").join("rust.sh"))
         );
         assert_eq!(
-            scripts["b"].path(),
-            dir.join("wsl").join("rust.sh").display().to_string()
+            scripts["c"].source().unwrap(),
+            ScriptSource::Inline("echo\nhi".into())
         );
     }
 

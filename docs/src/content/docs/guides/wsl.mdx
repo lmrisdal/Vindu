@@ -131,13 +131,18 @@ repositories.
 scripts:
   10-setup: wsl/setup.sh
   20-root: { path: wsl/root.sh, user: root }
+  30-prompt: |
+    line='eval "$(starship init bash)"'
+    grep -qxF "$line" ~/.bashrc || echo "$line" >> ~/.bashrc
+  40-clean: { run: apt-get clean, user: root }
 ```
 
-- Paths are relative to the config file that lists them.
+- A one-line value is a file path, relative to the config file that lists it.
+- A value written as a YAML block (`|`) is the script itself. With `user`, write it as `run`.
 - Scripts run in name order, which is why a numeric prefix is handy.
 - A script runs as the distro's `user` unless it says `user: root` (or another user).
 - Vindu keeps a copy of each script that ran in `/var/lib/vindu/scripts` inside the distro, and
-  runs it again whenever the file differs. Write scripts that are safe to run more than once.
+  runs it again whenever the script differs. Write scripts that are safe to run more than once.
 
 ## Restarting WSL
 

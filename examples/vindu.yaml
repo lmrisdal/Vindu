@@ -414,9 +414,13 @@ wsl:
           core.autocrlf: input
       repos: # folder: URL; cloned if missing, never pulled or changed after
         ~/src/vindu: https://github.com/lmrisdal/Vindu.git
-      scripts: # run in name order after apt; again whenever the file changes
+      scripts: # run in name order after apt; again whenever the script changes
         10-setup: wsl/setup.sh # relative to this file; runs as `user`
         20-root: { path: wsl/root.sh, user: root }
+        30-prompt: | # the script itself, written as a block
+          line='eval "$(starship init bash)"'
+          grep -qxF "$line" ~/.bashrc || echo "$line" >> ~/.bashrc
+        40-clean: { run: apt-get clean, user: root }
   defaultDistro: Ubuntu-26.04 # the distro `wsl` opens
   config: # %USERPROFILE%\.wslconfig; takes effect after WSL restarts (apply --restart-wsl)
     memory: 8GB # default: half of the PC's memory
