@@ -79,6 +79,8 @@ pub struct Explorer {
     pub show_gallery: Option<bool>,
     /// Navigation pane: show Home.
     pub show_home: Option<bool>,
+    /// Navigation pane: show OneDrive.
+    pub show_one_drive: Option<bool>,
     /// Navigation pane: "Expand to open folder".
     pub expand_to_open_folder: Option<bool>,
     /// Navigation pane: "Show all folders".
@@ -92,6 +94,9 @@ pub struct Explorer {
 pub enum LaunchTo {
     Home,
     ThisPc,
+    Downloads,
+    /// The OneDrive folder, when OneDrive is set up.
+    OneDrive,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -132,6 +137,8 @@ pub fn resources(explorer: &Explorer, out: &mut Resources) -> Result<()> {
         let value = match launch_to {
             LaunchTo::ThisPc => 1,
             LaunchTo::Home => 2,
+            LaunchTo::Downloads => 3,
+            LaunchTo::OneDrive => 4,
         };
         dword(out, KEY, "LaunchTo", value, &restart)?;
     }
@@ -276,6 +283,10 @@ pub fn resources(explorer: &Explorer, out: &mut Resources) -> Result<()> {
             "{e88865ea-0e1c-4e20-9aa6-edcd0212c87c}",
         ),
         (explorer.show_home, "{f874310e-b6b7-47dc-bc84-b9e6b38f5903}"),
+        (
+            explorer.show_one_drive,
+            "{018D5C66-4533-4307-9B53-224DE2ED1FE6}",
+        ),
     ];
     for (option, clsid) in nav_pane {
         if let Some(show) = option {
@@ -331,6 +342,7 @@ mod tests {
     showNetwork: false
     showGallery: false
     showHome: true
+    showOneDrive: false
     expandToOpenFolder: true
     showAllFolders: false
     showAvailabilityStatus: true
@@ -343,7 +355,7 @@ mod tests {
         assert_eq!(explorer.show_empty_drives, Some(false));
         let mut out = Resources::new();
         resources(&explorer, &mut out).unwrap();
-        assert_eq!(out.len(), 32);
+        assert_eq!(out.len(), 33);
     }
 
     #[test]

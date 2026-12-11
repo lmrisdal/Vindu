@@ -5,7 +5,7 @@ use anyhow::Result;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::{Resources, dword, flag, string};
+use super::{Resources, absent, dword, flag, qword, string};
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -20,6 +20,8 @@ pub struct Privacy {
     pub track_app_launches: Option<bool>,
     /// General: "Show me suggested content in the Settings app".
     pub show_suggested_content_in_settings: Option<bool>,
+    /// General: "Show me notifications in the Settings app".
+    pub show_notifications_in_settings: Option<bool>,
     /// Speech: "Online speech recognition".
     pub enable_online_speech_recognition: Option<bool>,
     /// Inking & typing personalization: "Custom inking and typing dictionary"
@@ -35,14 +37,32 @@ pub struct Privacy {
     /// (HKLM): needs vindu to run as administrator. An organization policy
     /// can still cap the level.
     pub send_optional_diagnostic_data: Option<bool>,
+    /// Diagnostics & feedback: "Feedback frequency", how often Windows asks
+    /// for your feedback.
+    pub feedback_frequency: Option<FeedbackFrequency>,
     /// Location: "Location services", for every user of this PC.
     /// Machine-wide (HKLM): needs vindu to run as administrator.
     pub enable_location_services: Option<bool>,
+    /// Find my device: "Find my device", which saves this PC's location
+    /// so you can find it. `false` sets a machine-wide policy (HKLM), so it
+    /// needs vindu to run as administrator; `true` removes the policy.
+    pub enable_find_my_device: Option<bool>,
     /// Activity history: "Store my activity history on this device". Set
     /// through the machine-wide group policy (HKLM, "Allow publishing of User
     /// Activities"), so it needs vindu to run as administrator and applies to
     /// every user; the Settings toggle then shows as managed.
     pub store_activity_history: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum FeedbackFrequency {
+    /// Windows decides (the default).
+    Automatic,
+    Always,
+    OnceADay,
+    OnceAWeek,
+    Never,
 }
 
 pub fn resources(privacy: &Privacy, out: &mut Resources) -> Result<()> {
@@ -82,6 +102,15 @@ pub fn resources(privacy: &Privacy, out: &mut Resources) -> Result<()> {
         ] {
             dword(out, KEY, name, flag(on), &[])?;
         }
+    }
+    if let Some(on) = privacy.show_notifications_in_settings {
+        dword(
+            out,
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\SystemSettings\AccountNotifications",
+            "EnableAccountNotifications",
+            flag(on),
+            &[],
+        )?;
     }
     if let Some(on) = privacy.enable_online_speech_recognition {
         dword(
@@ -139,6 +168,27 @@ pub fn resources(privacy: &Privacy, out: &mut Resources) -> Result<()> {
             &[],
         )?;
     }
+    if let Some(frequency) = privacy.feedback_frequency {
+        // How many times Windows may ask within a period (in 100 ns units,
+        // despite the name); neither value set means automatic.
+        const KEY: &str = r"HKCU\Software\Microsoft\Siuf\Rules";
+        const DAY: u64 = 864_000_000_000;
+        let (count, period) = match frequency {
+            FeedbackFrequency::Automatic => (None, None),
+            FeedbackFrequency::Always => (None, Some(100_000_000)),
+            FeedbackFrequency::OnceADay => (Some(1), Some(DAY)),
+            FeedbackFrequency::OnceAWeek => (Some(1), Some(7 * DAY)),
+            FeedbackFrequency::Never => (Some(0), None),
+        };
+        match count {
+            Some(count) => dword(out, KEY, "NumberOfSIUFInPeriod", count, &[])?,
+            None => absent(out, KEY, "NumberOfSIUFInPeriod", &[])?,
+        }
+        match period {
+            Some(period) => qword(out, KEY, "PeriodInNanoSeconds", period, &[])?,
+            None => absent(out, KEY, "PeriodInNanoSeconds", &[])?,
+        }
+    }
     if let Some(on) = privacy.enable_location_services {
         string(
             out,
@@ -154,6 +204,14 @@ pub fn resources(privacy: &Privacy, out: &mut Resources) -> Result<()> {
             flag(on),
             &[],
         )?;
+    }
+    if let Some(on) = privacy.enable_find_my_device {
+        const KEY: &str = r"HKLM\SOFTWARE\Policies\Microsoft\FindMyDevice";
+        if on {
+            absent(out, KEY, "AllowFindMyDevice", &[])?;
+        } else {
+            dword(out, KEY, "AllowFindMyDevice", 0, &[])?;
+        }
     }
     if let Some(on) = privacy.store_activity_history {
         dword(
@@ -181,12 +239,15 @@ settings:
     shareLanguageListWithWebsites: false
     trackAppLaunches: false
     showSuggestedContentInSettings: false
+    showNotificationsInSettings: false
     enableOnlineSpeechRecognition: false
     enableInkingAndTypingPersonalization: false
     improveInkingAndTyping: false
     enableTailoredExperiences: false
     sendOptionalDiagnosticData: false
+    feedbackFrequency: never
     enableLocationServices: false
+    enableFindMyDevice: false
     storeActivityHistory: false
 ",
         )
@@ -196,7 +257,7 @@ settings:
         assert_eq!(privacy.store_activity_history, Some(false));
         let mut out = Vec::new();
         super::resources(&privacy, &mut out).unwrap();
-        assert_eq!(out.len(), 17);
+        assert_eq!(out.len(), 21);
     }
 
     #[test]

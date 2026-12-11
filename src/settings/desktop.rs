@@ -24,6 +24,9 @@ pub struct Desktop {
     pub show_recycle_bin: Option<bool>,
     /// Show the Control Panel icon on the desktop.
     pub show_control_panel: Option<bool>,
+    /// Show the "Learn about this picture" icon on the desktop while the
+    /// background is Windows Spotlight.
+    pub show_spotlight_icon: Option<bool>,
     /// Show the Windows edition and build number in the bottom-right corner of
     /// the desktop.
     pub show_windows_version: Option<bool>,
@@ -35,6 +38,7 @@ const USER_FILES: &str = "{59031a47-3f72-44a7-89c5-5595fe6b30ee}";
 const NETWORK: &str = "{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}";
 const RECYCLE_BIN: &str = "{645FF040-5081-101B-9F08-00AA002F954E}";
 const CONTROL_PANEL: &str = "{5399E694-6CE5-4D6C-8FCE-1D8870FDCBA0}";
+const SPOTLIGHT: &str = "{2cc5ca98-6485-489a-920e-b3e88a6ccce3}";
 
 pub fn resources(desktop: &Desktop, out: &mut Resources) -> Result<()> {
     const ADVANCED: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
@@ -55,6 +59,7 @@ pub fn resources(desktop: &Desktop, out: &mut Resources) -> Result<()> {
         (desktop.show_network, NETWORK),
         (desktop.show_recycle_bin, RECYCLE_BIN),
         (desktop.show_control_panel, CONTROL_PANEL),
+        (desktop.show_spotlight_icon, SPOTLIGHT),
     ] {
         if let Some(show) = show {
             // The value hides the icon: 1 hidden, 0 shown.
@@ -99,7 +104,7 @@ mod tests {
         let config = Config::parse(
             "settings:\n  desktop:\n    showIcons: true\n    showComputer: true\n    \
              showUserFiles: false\n    showNetwork: false\n    showRecycleBin: true\n    \
-             showControlPanel: false\n    showWindowsVersion: false\n",
+             showControlPanel: false\n    showSpotlightIcon: false\n    showWindowsVersion: false\n",
         )
         .unwrap();
         let desktop = config.settings.desktop.unwrap();
@@ -107,7 +112,7 @@ mod tests {
         assert_eq!(desktop.show_control_panel, Some(false));
         let mut out = Vec::new();
         super::resources(&desktop, &mut out).unwrap();
-        assert_eq!(out.len(), 7);
+        assert_eq!(out.len(), 8);
 
         assert!(Config::parse("settings:\n  desktop:\n    showThisPc: true\n").is_err());
     }

@@ -47,6 +47,22 @@ pub struct Tweaks {
     /// The notification center and calendar flyout from the taskbar clock.
     /// `false` sets a policy that removes them. Needs admin.
     pub enable_notification_center: Option<bool>,
+    /// The All apps list in Start. `false` sets a user policy that removes
+    /// it. Needs admin.
+    pub show_start_all_apps: Option<bool>,
+    /// Microsoft 365 and account offers on the Home page of Settings.
+    /// `false` sets a policy that hides them. Machine-wide: needs admin.
+    pub show_microsoft365_ads_in_settings: Option<bool>,
+    /// Widgets (news and interests). `false` sets a policy that turns them
+    /// off and removes the taskbar button. Machine-wide: needs admin.
+    pub enable_widgets: Option<bool>,
+    /// Clicking a taskbar button of an app with several windows switches to
+    /// its last active window, instead of showing thumbnails; clicking
+    /// again cycles through them.
+    pub taskbar_click_opens_last_window: Option<bool>,
+    /// Windows Spotlight as a desktop background choice. `false` sets a user
+    /// policy that removes it. Needs admin.
+    pub enable_desktop_spotlight: Option<bool>,
 
     /// The lock screen before the sign-in screen. `false` sets a policy that
     /// Windows honors on the Enterprise and Education editions.
@@ -58,6 +74,9 @@ pub struct Tweaks {
     /// Detailed status messages while signing in and out ("Applying user
     /// settings", ...). Machine-wide: needs admin.
     pub show_detailed_logon_status: Option<bool>,
+    /// The delay before startup apps run after signing in. `false` starts
+    /// them right away.
+    pub delay_startup_apps: Option<bool>,
     /// Num Lock on at startup, on the sign-in screen (needs admin) and for
     /// this user.
     pub num_lock_on_startup: Option<bool>,
@@ -68,6 +87,11 @@ pub struct Tweaks {
     /// Hibernation, and with it the hibernation file and Fast startup. Set
     /// with `powercfg /hibernate`. Needs admin.
     pub enable_hibernation: Option<bool>,
+    /// Fast startup: shutting down hibernates the system part of Windows,
+    /// so the next start is faster. Turning it off makes every shutdown a
+    /// full one, which dual booting needs. Can't be `true` with
+    /// `enableHibernation: false`. Machine-wide: needs admin.
+    pub enable_fast_startup: Option<bool>,
     /// Modern Standby (S0 low power idle). `false` makes Windows use S3
     /// sleep instead, on PCs whose firmware supports it. Machine-wide:
     /// needs admin. Takes effect after a restart.
@@ -104,19 +128,31 @@ pub struct Tweaks {
     /// for, added in 2025. `false` goes back to the earlier, shorter
     /// warning. Needs admin.
     pub warn_on_rdp_files: Option<bool>,
+    /// Restarting automatically to finish updates while someone is signed
+    /// in. `false` sets a policy that waits for you to restart.
+    /// Machine-wide: needs admin.
+    pub restart_for_updates_while_signed_in: Option<bool>,
+    /// Driver updates through Windows Update. `false` sets a policy that
+    /// leaves them out. Machine-wide: needs admin.
+    pub include_drivers_in_updates: Option<bool>,
 
     /// Recall: saving snapshots of the screen, on Copilot+ PCs. `false` sets
-    /// policies that turn off snapshots and remove Recall. Machine-wide:
-    /// needs admin.
+    /// policies that turn off snapshots and remove Recall, and unpins it
+    /// from the taskbar. Machine-wide: needs admin.
     pub enable_recall: Option<bool>,
+    /// Copilot in Windows. `false` sets policies that turn off the older
+    /// built-in Copilot, and hides "Ask Copilot" from Explorer's
+    /// right-click menu. The Copilot app itself is a package: remove it in
+    /// `packages`. Needs admin.
+    pub enable_copilot: Option<bool>,
     /// Click to Do: actions on what's on screen, on Copilot+ PCs.
     /// Machine-wide: needs admin.
     pub enable_click_to_do: Option<bool>,
     /// AI features in Notepad (Rewrite, Summarize). Machine-wide: needs
     /// admin.
     pub enable_notepad_ai: Option<bool>,
-    /// AI features in Paint (Cocreator, Generative fill, Image creator).
-    /// Machine-wide: needs admin.
+    /// AI features in Paint (Cocreator, Generative fill, Generative erase,
+    /// Image creator, Remove background). Machine-wide: needs admin.
     pub enable_paint_ai: Option<bool>,
 
     /// Hyper-V, with its management tools (Windows features). Not on the
@@ -127,15 +163,21 @@ pub struct Tweaks {
     pub enable_sandbox: Option<bool>,
 
     /// Windows consumer features: apps and links Windows installs or pins
-    /// for you, such as suggested Store apps. `false` sets a policy that
-    /// Windows honors on the Enterprise and Education editions.
-    /// Machine-wide: needs admin.
+    /// for you, such as suggested Store apps, and app suggestions in Start.
+    /// `false` turns them off for this user on every edition, and also sets
+    /// a policy that Windows honors on the Enterprise and Education
+    /// editions, which needs admin.
     pub enable_consumer_features: Option<bool>,
     /// Downloading the manufacturer's apps and custom icons for devices
     /// (System Properties > Hardware > Device Installation Settings), and
     /// running the installers some devices come with, such as Razer
     /// Synapse. Machine-wide: needs admin.
     pub download_device_apps: Option<bool>,
+    /// Device encryption turning on by itself, which happens on some PCs
+    /// when you sign in with a Microsoft account. `false` prevents it; it
+    /// doesn't decrypt a drive that is already encrypted. Machine-wide:
+    /// needs admin.
+    pub automatic_device_encryption: Option<bool>,
     /// Running programs the PC firmware provides through the Windows
     /// Platform Binary Table, such as vendor update tools. Machine-wide:
     /// needs admin. Takes effect after a restart.
@@ -247,6 +289,7 @@ fn tweak_resources(t: &Tweaks, out: &mut Resources) -> Result<()> {
     const SYSTEM_POLICY: &str = r"HKLM\SOFTWARE\Policies\Microsoft\Windows\System";
     const WINDOWS_AI: &str = r"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI";
     const CONTROL: &str = r"HKLM\SYSTEM\CurrentControlSet\Control";
+    const CLOUD_CONTENT: &str = r"HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent";
     let explorer = [Effect::RestartExplorer];
     let restart = [RESTART];
 
@@ -323,6 +366,56 @@ fn tweak_resources(t: &Tweaks, out: &mut Resources) -> Result<()> {
         )?;
     }
 
+    if let Some(on) = t.show_start_all_apps {
+        policy(
+            out,
+            on,
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer",
+            "NoStartMenuMorePrograms",
+            1,
+            &explorer,
+        )?;
+    }
+    if let Some(on) = t.show_microsoft365_ads_in_settings {
+        policy(
+            out,
+            on,
+            CLOUD_CONTENT,
+            "DisableConsumerAccountStateContent",
+            1,
+            &[],
+        )?;
+    }
+    if let Some(on) = t.enable_widgets {
+        policy(
+            out,
+            on,
+            r"HKLM\SOFTWARE\Policies\Microsoft\Dsh",
+            "AllowNewsAndInterests",
+            0,
+            &explorer,
+        )?;
+    }
+    if let Some(on) = t.taskbar_click_opens_last_window {
+        dword(
+            out,
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+            "LastActiveClick",
+            flag(on),
+            &explorer,
+        )?;
+    }
+    if let Some(on) = t.enable_desktop_spotlight {
+        policy(
+            out,
+            on,
+            r"HKCU\Software\Policies\Microsoft\Windows\CloudContent",
+            "DisableSpotlightCollectionOnDesktop",
+            1,
+            &[],
+        )?;
+    }
+
     if let Some(on) = t.enable_lock_screen {
         policy(
             out,
@@ -352,6 +445,11 @@ fn tweak_resources(t: &Tweaks, out: &mut Resources) -> Result<()> {
             &[],
         )?;
     }
+    if let Some(on) = t.delay_startup_apps {
+        let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize";
+        policy(out, on, key, "Startupdelayinmsec", 0, &[])?;
+        policy(out, on, key, "WaitForIdleState", 0, &[])?;
+    }
     if let Some(on) = t.num_lock_on_startup {
         // A number stored as text; bit 1 is Num Lock. Windows ships with
         // 2147483648 (a high flag bit) on the sign-in screen, so only that
@@ -372,6 +470,18 @@ fn tweak_resources(t: &Tweaks, out: &mut Resources) -> Result<()> {
 
     if let Some(on) = t.enable_hibernation {
         out.push(Box::new(Hibernation { on }));
+    }
+    if t.enable_hibernation == Some(false) && t.enable_fast_startup == Some(true) {
+        bail!("tweaks.enableFastStartup can't be true with tweaks.enableHibernation: false");
+    }
+    if let Some(on) = t.enable_fast_startup {
+        dword(
+            out,
+            &format!(r"{CONTROL}\Session Manager\Power"),
+            "HiberbootEnabled",
+            flag(on),
+            &[],
+        )?;
     }
     if let Some(on) = t.enable_modern_standby {
         policy(
@@ -475,9 +585,56 @@ fn tweak_resources(t: &Tweaks, out: &mut Resources) -> Result<()> {
         )?;
     }
 
+    const WINDOWS_UPDATE: &str = r"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate";
+    if let Some(on) = t.restart_for_updates_while_signed_in {
+        policy(
+            out,
+            on,
+            &format!(r"{WINDOWS_UPDATE}\AU"),
+            "NoAutoRebootWithLoggedOnUsers",
+            1,
+            &[],
+        )?;
+    }
+    if let Some(on) = t.include_drivers_in_updates {
+        policy(
+            out,
+            on,
+            WINDOWS_UPDATE,
+            "ExcludeWUDriversInQualityUpdate",
+            1,
+            &[],
+        )?;
+    }
+
     if let Some(on) = t.enable_recall {
         policy(out, on, WINDOWS_AI, "DisableAIDataAnalysis", 1, &[])?;
         policy(out, on, WINDOWS_AI, "AllowRecallEnablement", 0, &restart)?;
+        policy(out, on, WINDOWS_AI, "TurnOffSavingSnapshots", 1, &[])?;
+        policy(
+            out,
+            on,
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+            "RecallPin",
+            0,
+            &explorer,
+        )?;
+    }
+    if let Some(on) = t.enable_copilot {
+        for key in [
+            r"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot",
+            r"HKCU\Software\Policies\Microsoft\Windows\WindowsCopilot",
+        ] {
+            policy(out, on, key, "TurnOffWindowsCopilot", 1, &[])?;
+        }
+        // The "Ask Copilot" shell extension, blocked by listing its CLSID.
+        let blocked = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked";
+        let clsid = "{CB3B0003-8088-4EDE-8769-8B354AB2FF8C}";
+        if on {
+            absent(out, blocked, clsid, &explorer)?;
+        } else {
+            string(out, blocked, clsid, "", &explorer)?;
+        }
     }
     if let Some(on) = t.enable_click_to_do {
         policy(out, on, WINDOWS_AI, "DisableClickToDo", 1, &[])?;
@@ -497,7 +654,9 @@ fn tweak_resources(t: &Tweaks, out: &mut Resources) -> Result<()> {
         for name in [
             "DisableCocreator",
             "DisableGenerativeFill",
+            "DisableGenerativeErase",
             "DisableImageCreator",
+            "DisableRemoveBackground",
         ] {
             policy(out, on, key, name, 1, &[])?;
         }
@@ -515,11 +674,23 @@ fn tweak_resources(t: &Tweaks, out: &mut Resources) -> Result<()> {
         policy(
             out,
             on,
-            r"HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent",
+            CLOUD_CONTENT,
             "DisableWindowsConsumerFeatures",
             1,
             &[],
         )?;
+        // Per user, which every edition honors: apps installed or pinned
+        // without asking, and suggestions in Start.
+        let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+        for name in [
+            "SilentInstalledAppsEnabled",
+            "PreInstalledAppsEnabled",
+            "OemPreInstalledAppsEnabled",
+            "SubscribedContent-338388Enabled",
+            "SystemPaneSuggestionsEnabled",
+        ] {
+            dword(out, key, name, flag(on), &[])?;
+        }
     }
     if let Some(on) = t.download_device_apps {
         dword(
@@ -534,6 +705,16 @@ fn tweak_resources(t: &Tweaks, out: &mut Resources) -> Result<()> {
             r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Device Installer",
             "DisableCoInstallers",
             flag(!on),
+            &[],
+        )?;
+    }
+    if let Some(on) = t.automatic_device_encryption {
+        policy(
+            out,
+            on,
+            &format!(r"{CONTROL}\BitLocker"),
+            "PreventDeviceEncryption",
+            1,
             &[],
         )?;
     }
@@ -746,6 +927,11 @@ mod tests {
             Config::parse("tweaks:\n  ipv6: disabled\n  enableIpv6Tunnels: true\n").unwrap();
         let err = resources(&config.tweaks, &mut Resources::new()).unwrap_err();
         assert!(err.to_string().contains("enableIpv6Tunnels"));
+        let config =
+            Config::parse("tweaks:\n  enableHibernation: false\n  enableFastStartup: true\n")
+                .unwrap();
+        let err = resources(&config.tweaks, &mut Resources::new()).unwrap_err();
+        assert!(err.to_string().contains("enableFastStartup"));
     }
 
     #[test]
@@ -758,12 +944,19 @@ tweaks:
   showStartRecommendedSection: false
   showSettingsHome: false
   enableNotificationCenter: false
+  showStartAllApps: false
+  showMicrosoft365AdsInSettings: false
+  enableWidgets: false
+  taskbarClickOpensLastWindow: true
+  enableDesktopSpotlight: false
   enableLockScreen: false
   blurLogonBackground: false
   showDetailedLogonStatus: true
+  delayStartupApps: false
   numLockOnStartup: true
   showBsodDetails: true
   enableHibernation: false
+  enableFastStartup: false
   enableModernStandby: false
   enableNetworkInStandby: true
   hardwareClockUtc: true
@@ -773,7 +966,10 @@ tweaks:
   enableIpv6Tunnels: false
   enableDeliveryOptimization: false
   warnOnRdpFiles: false
+  restartForUpdatesWhileSignedIn: false
+  includeDriversInUpdates: false
   enableRecall: false
+  enableCopilot: false
   enableClickToDo: false
   enableNotepadAi: false
   enablePaintAi: false
@@ -781,6 +977,7 @@ tweaks:
   enableSandbox: true
   enableConsumerFeatures: false
   downloadDeviceApps: false
+  automaticDeviceEncryption: false
   enableWpbt: false
   useNewOutlook: false
 ",
@@ -788,7 +985,7 @@ tweaks:
         .unwrap();
         let mut out = Resources::new();
         resources(&config.tweaks, &mut out).unwrap();
-        assert_eq!(out.len(), 30);
+        assert_eq!(out.len(), 41);
         assert!(out.iter().any(|r| r.needs_admin()));
     }
 

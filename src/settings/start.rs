@@ -26,6 +26,12 @@ pub struct Start {
     pub show_websites: Option<bool>,
     /// Show account-related notifications.
     pub show_account_notifications: Option<bool>,
+    /// "Show mobile device in Start": the Phone Link panel beside Start.
+    pub show_mobile_device: Option<bool>,
+    /// How the All apps list in Start is shown: by category, as a grid, or
+    /// as a list (the View menu in All apps). Used by the redesigned Start
+    /// menu.
+    pub all_apps_view: Option<AllAppsView>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -34,6 +40,15 @@ pub enum Layout {
     Default,
     MorePins,
     MoreRecommendations,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum AllAppsView {
+    /// Apps grouped into categories (the Windows default).
+    Category,
+    Grid,
+    List,
 }
 
 pub fn resources(start: &Start, out: &mut Resources) -> Result<()> {
@@ -48,6 +63,23 @@ pub fn resources(start: &Start, out: &mut Resources) -> Result<()> {
             Layout::MoreRecommendations => 2,
         };
         dword(out, ADVANCED, "Start_Layout", value, &tray)?;
+    }
+    if let Some(view) = start.all_apps_view {
+        let value = match view {
+            AllAppsView::Category => 0,
+            AllAppsView::Grid => 1,
+            AllAppsView::List => 2,
+        };
+        dword(out, START, "AllAppsViewMode", value, &tray)?;
+    }
+    if let Some(show) = start.show_mobile_device {
+        dword(
+            out,
+            &format!(r"{START}\Companions\Microsoft.YourPhone_8wekyb3d8bbwe"),
+            "IsEnabled",
+            flag(show),
+            &tray,
+        )?;
     }
     let flags = [
         (start.show_recently_added_apps, START, "ShowRecentList"),
@@ -90,15 +122,18 @@ mod tests {
     showRecommendations: false
     showWebsites: false
     showAccountNotifications: false
+    showMobileDevice: false
+    allAppsView: list
 ",
         )
         .unwrap();
         let start = config.settings.start.unwrap();
         assert_eq!(start.layout, Some(Layout::MorePins));
         assert_eq!(start.show_most_used_apps, Some(false));
+        assert_eq!(start.all_apps_view, Some(AllAppsView::List));
         let mut out = Vec::new();
         resources(&start, &mut out).unwrap();
-        assert_eq!(out.len(), 7);
+        assert_eq!(out.len(), 9);
 
         assert!(Config::parse("settings:\n  start:\n    layout: compact\n").is_err());
         assert!(Config::parse("settings:\n  start:\n    showRecent: false\n").is_err());

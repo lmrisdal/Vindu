@@ -23,6 +23,7 @@ pub mod sound;
 pub mod start;
 pub mod system;
 pub mod taskbar;
+pub mod windows_update;
 
 use std::ffi::c_void;
 use std::ops::RangeInclusive;
@@ -84,6 +85,8 @@ pub struct Settings {
     pub system: Option<system::System>,
     /// Taskbar.
     pub taskbar: Option<taskbar::Taskbar>,
+    /// Windows Update: advanced options.
+    pub windows_update: Option<windows_update::WindowsUpdate>,
     /// The `settings` section as written, so each option can be shown in
     /// the plan by its own name and value.
     #[serde(skip)]
@@ -231,6 +234,7 @@ fn area_resources(settings: &Settings, out: &mut Resources) -> Result<()> {
         start,
         system,
         taskbar,
+        windows_update,
     );
     Ok(())
 }
@@ -773,7 +777,10 @@ mod tests {
                 .collect()
         };
         assert_eq!(values("explorer", "showHidden"), ["true", "false"]);
-        assert_eq!(values("explorer", "launchTo"), ["home", "thisPc"]);
+        assert_eq!(
+            values("explorer", "launchTo"),
+            ["home", "thisPc", "downloads", "oneDrive"]
+        );
         assert_eq!(values("mouse", "linesToScroll"), ["oneScreen"]);
         assert!(values("mouse", "pointerSpeed").is_empty());
         assert!(values("explorer", "noSuchOption").is_empty());

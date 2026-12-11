@@ -193,6 +193,22 @@
         "center"
       ]
     },
+    "AllAppsView": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "grid",
+            "list"
+          ]
+        },
+        {
+          "description": "Apps grouped into categories (the Windows default).",
+          "type": "string",
+          "const": "category"
+        }
+      ]
+    },
     "AppTabs": {
       "description": "How many app tabs Alt+Tab and snap show next to open windows.",
       "oneOf": [
@@ -373,6 +389,13 @@
         },
         "showRecycleBin": {
           "description": "Show the Recycle Bin icon on the desktop.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showSpotlightIcon": {
+          "description": "Show the \"Learn about this picture\" icon on the desktop while the\nbackground is Windows Spotlight.",
           "type": [
             "boolean",
             "null"
@@ -723,6 +746,13 @@
             "null"
           ]
         },
+        "showOneDrive": {
+          "description": "Navigation pane: show OneDrive.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "showPopUpDescriptions": {
           "description": "\"Show pop-up description for folder and desktop items\".",
           "type": [
@@ -785,6 +815,24 @@
         }
       },
       "additionalProperties": false
+    },
+    "FeedbackFrequency": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "always",
+            "onceADay",
+            "onceAWeek",
+            "never"
+          ]
+        },
+        {
+          "description": "Windows decides (the default).",
+          "type": "string",
+          "const": "automatic"
+        }
+      ]
     },
     "Gaming": {
       "type": "object",
@@ -1123,10 +1171,20 @@
       ]
     },
     "LaunchTo": {
-      "type": "string",
-      "enum": [
-        "home",
-        "thisPc"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "home",
+            "thisPc",
+            "downloads"
+          ]
+        },
+        {
+          "description": "The OneDrive folder, when OneDrive is set up.",
+          "type": "string",
+          "const": "oneDrive"
+        }
       ]
     },
     "Layout": {
@@ -1959,6 +2017,13 @@
             "null"
           ]
         },
+        "enableFindMyDevice": {
+          "description": "Find my device: \"Find my device\", which saves this PC's location\nso you can find it. `false` sets a machine-wide policy (HKLM), so it\nneeds vindu to run as administrator; `true` removes the policy.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "enableInkingAndTypingPersonalization": {
           "description": "Inking & typing personalization: \"Custom inking and typing dictionary\"\n(learns from your typing and handwriting, uses your contacts).",
           "type": [
@@ -1987,6 +2052,17 @@
             "null"
           ]
         },
+        "feedbackFrequency": {
+          "description": "Diagnostics & feedback: \"Feedback frequency\", how often Windows asks\nfor your feedback.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FeedbackFrequency"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "improveInkingAndTyping": {
           "description": "Diagnostics & feedback: \"Improve inking and typing\" (sends inking and\ntyping data to Microsoft).",
           "type": [
@@ -2003,6 +2079,13 @@
         },
         "shareLanguageListWithWebsites": {
           "description": "General: \"Let websites show me locally relevant content by accessing my\nlanguage list\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showNotificationsInSettings": {
+          "description": "General: \"Show me notifications in the Settings app\".",
           "type": [
             "boolean",
             "null"
@@ -2526,6 +2609,17 @@
               "type": "null"
             }
           ]
+        },
+        "windowsUpdate": {
+          "description": "Windows Update: advanced options.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WindowsUpdate"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false
@@ -2648,6 +2742,17 @@
     "Start": {
       "type": "object",
       "properties": {
+        "allAppsView": {
+          "description": "How the All apps list in Start is shown: by category, as a grid, or\nas a list (the View menu in All apps). Used by the redesigned Start\nmenu.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AllAppsView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "layout": {
           "description": "Start layout: room for pins versus recommendations. Used by the\nWindows 11 23H2/24H2 Start menu; the redesigned Start menu ignores it.",
           "anyOf": [
@@ -2661,6 +2766,13 @@
         },
         "showAccountNotifications": {
           "description": "Show account-related notifications.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showMobileDevice": {
+          "description": "\"Show mobile device in Start\": the Phone Link panel beside Start.",
           "type": [
             "boolean",
             "null"
@@ -3029,6 +3141,13 @@
     "Tweaks": {
       "type": "object",
       "properties": {
+        "automaticDeviceEncryption": {
+          "description": "Device encryption turning on by itself, which happens on some PCs\nwhen you sign in with a Microsoft account. `false` prevents it; it\ndoesn't decrypt a drive that is already encrypted. Machine-wide:\nneeds admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "blurLogonBackground": {
           "description": "The blurred (acrylic) background of the sign-in screen. Machine-wide:\nneeds admin.",
           "type": [
@@ -3050,6 +3169,13 @@
             "null"
           ]
         },
+        "delayStartupApps": {
+          "description": "The delay before startup apps run after signing in. `false` starts\nthem right away.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "downloadDeviceApps": {
           "description": "Downloading the manufacturer's apps and custom icons for devices\n(System Properties > Hardware > Device Installation Settings), and\nrunning the installers some devices come with, such as Razer\nSynapse. Machine-wide: needs admin.",
           "type": [
@@ -3065,7 +3191,14 @@
           ]
         },
         "enableConsumerFeatures": {
-          "description": "Windows consumer features: apps and links Windows installs or pins\nfor you, such as suggested Store apps. `false` sets a policy that\nWindows honors on the Enterprise and Education editions.\nMachine-wide: needs admin.",
+          "description": "Windows consumer features: apps and links Windows installs or pins\nfor you, such as suggested Store apps, and app suggestions in Start.\n`false` turns them off for this user on every edition, and also sets\na policy that Windows honors on the Enterprise and Education\neditions, which needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableCopilot": {
+          "description": "Copilot in Windows. `false` sets policies that turn off the older\nbuilt-in Copilot, and hides \"Ask Copilot\" from Explorer's\nright-click menu. The Copilot app itself is a package: remove it in\n`packages`. Needs admin.",
           "type": [
             "boolean",
             "null"
@@ -3073,6 +3206,20 @@
         },
         "enableDeliveryOptimization": {
           "description": "Delivery Optimization: sharing Windows and Store updates with other\nPCs. `false` sets a policy that downloads updates from Microsoft\nonly. Machine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableDesktopSpotlight": {
+          "description": "Windows Spotlight as a desktop background choice. `false` sets a user\npolicy that removes it. Needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableFastStartup": {
+          "description": "Fast startup: shutting down hibernates the system part of Windows,\nso the next start is faster. Turning it off makes every shutdown a\nfull one, which dual booting needs. Can't be `true` with\n`enableHibernation: false`. Machine-wide: needs admin.",
           "type": [
             "boolean",
             "null"
@@ -3135,14 +3282,14 @@
           ]
         },
         "enablePaintAi": {
-          "description": "AI features in Paint (Cocreator, Generative fill, Image creator).\nMachine-wide: needs admin.",
+          "description": "AI features in Paint (Cocreator, Generative fill, Generative erase,\nImage creator, Remove background). Machine-wide: needs admin.",
           "type": [
             "boolean",
             "null"
           ]
         },
         "enableRecall": {
-          "description": "Recall: saving snapshots of the screen, on Copilot+ PCs. `false` sets\npolicies that turn off snapshots and remove Recall. Machine-wide:\nneeds admin.",
+          "description": "Recall: saving snapshots of the screen, on Copilot+ PCs. `false` sets\npolicies that turn off snapshots and remove Recall, and unpins it\nfrom the taskbar. Machine-wide: needs admin.",
           "type": [
             "boolean",
             "null"
@@ -3162,6 +3309,13 @@
             "null"
           ]
         },
+        "enableWidgets": {
+          "description": "Widgets (news and interests). `false` sets a policy that turns them\noff and removes the taskbar button. Machine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "enableWpbt": {
           "description": "Running programs the PC firmware provides through the Windows\nPlatform Binary Table, such as vendor update tools. Machine-wide:\nneeds admin. Takes effect after a restart.",
           "type": [
@@ -3171,6 +3325,13 @@
         },
         "hardwareClockUtc": {
           "description": "The hardware clock in UTC instead of local time, as Linux expects\nwhen dual booting. Machine-wide: needs admin. Takes effect after a\nrestart.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "includeDriversInUpdates": {
+          "description": "Driver updates through Windows Update. `false` sets a policy that\nleaves them out. Machine-wide: needs admin.",
           "type": [
             "boolean",
             "null"
@@ -3205,6 +3366,13 @@
             "null"
           ]
         },
+        "restartForUpdatesWhileSignedIn": {
+          "description": "Restarting automatically to finish updates while someone is signed\nin. `false` sets a policy that waits for you to restart.\nMachine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "showBsodDetails": {
           "description": "The stop code parameters on the blue screen, instead of a sad face\nand a QR code. Machine-wide: needs admin.",
           "type": [
@@ -3219,6 +3387,13 @@
             "null"
           ]
         },
+        "showMicrosoft365AdsInSettings": {
+          "description": "Microsoft 365 and account offers on the Home page of Settings.\n`false` sets a policy that hides them. Machine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "showSettingsHome": {
           "description": "The Home page in the Settings app. Edits the user's Settings page\nvisibility policy, keeping any other pages listed there. Needs admin.",
           "type": [
@@ -3226,8 +3401,22 @@
             "null"
           ]
         },
+        "showStartAllApps": {
+          "description": "The All apps list in Start. `false` sets a user policy that removes\nit. Needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "showStartRecommendedSection": {
           "description": "The \"Recommended\" section in Start. Hiding it uses a policy Windows\nonly honors in education environments, so it also marks the PC as\none, which turns off Windows Spotlight on the lock screen.\nMachine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "taskbarClickOpensLastWindow": {
+          "description": "Clicking a taskbar button of an app with several windows switches to\nits last active window, instead of showing thumbnails; clicking\nagain cycles through them.",
           "type": [
             "boolean",
             "null"
@@ -3405,6 +3594,19 @@
       "required": [
         "enable"
       ]
+    },
+    "WindowsUpdate": {
+      "type": "object",
+      "properties": {
+        "getLatestUpdatesAsap": {
+          "description": "\"Get the latest updates as soon as they're available\": new features\nand non-security updates before they reach everyone. Machine-wide\n(HKLM): needs vindu to run as administrator.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
     },
     "WingetApp": {
       "description": "An app from the winget repository.",
