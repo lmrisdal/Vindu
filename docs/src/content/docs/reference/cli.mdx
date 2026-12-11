@@ -85,7 +85,7 @@ vindu export packages.winget      # one package manager
 ```
 
 Sections: `settings`, `settings.<area>`, `tweaks`, `packages`, `packages.winget`,
-`packages.msstore`, `packages.scoop` and `wsl`. With no section, all of them.
+`packages.msstore`, `packages.scoop`, `packages.github` and `wsl`. With no section, all of them.
 
 | Option                | Description                                                  |
 | --------------------- | ------------------------------------------------------------ |
@@ -97,7 +97,7 @@ What it writes:
   has never stored a value for (still at its default) is left out, and so are maps of named
   things, such as network adapters.
 - **`packages`**: everything `winget export` lists, including runtimes and apps that came with
-  the PC, and scoop's buckets and apps. Packages that were already installed aren't recorded as
+  the PC, scoop's buckets and apps, and the apps in `%LOCALAPPDATA%\vindu\apps`. Packages that were already installed aren't recorded as
   installed by Vindu, so removing them from the config later leaves them installed.
 - **`wsl`**: the installed distros and the default distro, read without starting WSL.
 
@@ -110,6 +110,13 @@ Prints the JSON schema for the config file, for editor autocomplete:
 
 ```powershell
 vindu schema > schema.json
+```
+
+With `-c <config>`, the schema also describes the programs of the [modules](/vindu/guides/modules/)
+the config lists, and an unknown program name becomes an error in the editor:
+
+```powershell
+vindu schema -c vindu.yaml > schema.json
 ```
 
 The schema for the `main` branch is also at

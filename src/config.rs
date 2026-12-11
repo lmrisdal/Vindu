@@ -38,6 +38,12 @@ pub struct Config {
     #[serde(default)]
     pub programs: crate::programs::Programs,
 
+    /// Programs defined in module files rather than in vindu, keyed by the
+    /// program's name under `programs`. A path is relative to the config
+    /// file; a module on the web needs `url` and its `sha256`.
+    #[serde(default)]
+    pub modules: BTreeMap<String, crate::programs::module::Source>,
+
     /// Windows settings.
     #[serde(default)]
     pub settings: Settings,
@@ -175,6 +181,7 @@ impl Loader {
 
         let base = path.parent().unwrap_or(Path::new(""));
         resolve_script_paths(&mut map, base);
+        resolve_module_paths(&mut map, base);
         self.stack.push((key, path.to_path_buf()));
         for import in &config.imports {
             // Windows paths: keep separators consistent in messages.
@@ -301,6 +308,18 @@ fn resolve_script_paths(map: &mut Mapping, base: &Path) {
     }
 }
 
+/// Makes the paths in `modules` absolute, so they stay right after merging.
+fn resolve_module_paths(map: &mut Mapping, base: &Path) {
+    let Some(Value::Mapping(modules)) = map.get_mut("modules") else {
+        return;
+    };
+    for (_, source) in modules.iter_mut() {
+        if let Value::String(path) = source {
+            *path = base.join(path.replace('/', "\\")).display().to_string();
+        }
+    }
+}
+
 /// Registry paths are compared in one spelling, so `HKEY_CURRENT_USER\X` and
 /// `HKCU\X` merge. Invalid paths are left alone and reported later.
 fn normalize_key(at: &[String], key: Value) -> Value {
@@ -369,6 +388,19 @@ fn yaml_files(dir: &Path) -> Result<Vec<PathBuf>> {
 
 pub fn json_schema() -> String {
     let schema = schemars::schema_for!(Config);
+    serde_json::to_string_pretty(&schema).expect("schema serializes")
+}
+
+/// The JSON schema with the programs of `modules` added under `programs`,
+/// which then allows no others.
+pub fn json_schema_with(modules: &BTreeMap<String, crate::programs::module::Loaded>) -> String {
+    let mut schema =
+        serde_json::to_value(schemars::schema_for!(Config)).expect("schema serializes");
+    let programs = &mut schema["$defs"]["Programs"];
+    for (name, loaded) in modules {
+        programs["properties"][name] = loaded.module.json_schema();
+    }
+    programs["additionalProperties"] = false.into();
     serde_json::to_string_pretty(&schema).expect("schema serializes")
 }
 

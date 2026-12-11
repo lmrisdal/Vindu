@@ -308,6 +308,74 @@ pub fn set(text: &str, path: &[&str], value: &Value) -> Result<String> {
     ))
 }
 
+/// Where the key of member `index` of the object `node` starts.
+fn key_start(text: &str, node: &Node, members: &[(String, Node)], index: usize) -> Result<usize> {
+    let mut parser = Parser { text, pos: 0 };
+    if index == 0 {
+        parser.pos = node.start + 1;
+    } else {
+        parser.pos = members[index - 1].1.end;
+        parser.expect(b',')?;
+    }
+    parser.skip()?;
+    Ok(parser.pos)
+}
+
+/// `text` with the member at `path` removed, along with its comma and, if
+/// it was alone on its lines, its line. Unchanged if there is no such
+/// member.
+pub fn remove(text: &str, path: &[&str]) -> Result<String> {
+    let (bom, text) = body(text);
+    let Some((last, parents)) = path.split_last() else {
+        bail!("no key to remove");
+    };
+    let root = parse(text)?;
+    let mut node = &root;
+    for key in parents {
+        match node.get(key) {
+            Some(next) => node = next,
+            None => return Ok(format!("{bom}{text}")),
+        }
+    }
+    let Kind::Object(members, _) = &node.kind else {
+        return Ok(format!("{bom}{text}"));
+    };
+    let Some(index) = members.iter().rposition(|(k, _)| k == last) else {
+        return Ok(format!("{bom}{text}"));
+    };
+    let start = key_start(text, node, members, index)?;
+    let value_end = members[index].1.end;
+    let mut parser = Parser {
+        text,
+        pos: value_end,
+    };
+    parser.skip()?;
+    let (mut from, mut to) = if parser.peek() == Some(b',') {
+        (start, parser.pos + 1)
+    } else if index > 0 {
+        // The last member without a trailing comma: drop the comma before it.
+        let prev_end = members[index - 1].1.end;
+        (prev_end, value_end)
+    } else {
+        (start, value_end)
+    };
+    // Take the whole line when nothing else is on it.
+    let line_start = text[..from].rfind('\n').map_or(0, |i| i + 1);
+    let rest = &text[to..];
+    let trailing = rest.len() - rest.trim_start_matches([' ', '\t']).len();
+    if from == start && text[line_start..from].trim().is_empty() {
+        let after = &rest[trailing..];
+        if after.starts_with("\r\n") || after.starts_with('\n') {
+            from = line_start;
+            to += trailing + if after.starts_with("\r\n") { 2 } else { 1 };
+        }
+    } else if from == start && text[from..to].ends_with(',') {
+        // On a line with other members: drop the space after the comma.
+        to += trailing;
+    }
+    Ok(format!("{bom}{}{}", &text[..from], &text[to..]))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -401,5 +469,29 @@ mod tests {
     fn rejects_non_objects_on_the_path() {
         assert!(set(SAMPLE, &["defaultProfile", "x"], &json!(1)).is_err());
         assert!(read("{ \"a\": }").is_err());
+    }
+
+    #[test]
+    fn remove_drops_members_and_their_lines() {
+        let text =
+            "{\n    \"a\": 1,\n    // keep\n    \"b\": {\"c\": 2, \"d\": 3},\n    \"e\": 4\n}\n";
+        assert_eq!(
+            remove(text, &["a"]).unwrap(),
+            "{\n    // keep\n    \"b\": {\"c\": 2, \"d\": 3},\n    \"e\": 4\n}\n"
+        );
+        assert_eq!(
+            remove(text, &["e"]).unwrap(),
+            "{\n    \"a\": 1,\n    // keep\n    \"b\": {\"c\": 2, \"d\": 3}\n}\n"
+        );
+        assert_eq!(
+            remove(text, &["b", "c"]).unwrap(),
+            "{\n    \"a\": 1,\n    // keep\n    \"b\": {\"d\": 3},\n    \"e\": 4\n}\n"
+        );
+        assert_eq!(remove(text, &["x"]).unwrap(), text);
+        assert_eq!(remove(text, &["x", "y"]).unwrap(), text);
+        assert_eq!(remove("{\"a\": 1}", &["a"]).unwrap(), "{}");
+        let removed = remove(SAMPLE, &["defaultProfile"]).unwrap();
+        assert_eq!(get(&removed, &["defaultProfile"]).unwrap(), None);
+        assert!(read(&removed).is_ok());
     }
 }

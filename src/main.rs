@@ -7,6 +7,7 @@ mod effects;
 mod elevate;
 mod export;
 mod features;
+mod http;
 mod modules;
 mod packages;
 mod programs;
@@ -88,7 +89,11 @@ enum Cmd {
         output: Option<PathBuf>,
     },
     /// Print the JSON schema for the config file (for editor autocomplete).
-    Schema,
+    Schema {
+        /// Also describe the programs of the modules this config lists.
+        #[arg(short, long)]
+        config: Option<PathBuf>,
+    },
 }
 
 #[derive(Args)]
@@ -113,8 +118,18 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli) -> Result<ExitCode> {
     match cli.command {
-        Cmd::Schema => {
-            println!("{}", config::json_schema());
+        Cmd::Schema { config } => {
+            let schema = match config {
+                None => config::json_schema(),
+                Some(path) => {
+                    let modules = programs::module::load(
+                        &Config::load(&path)?.modules,
+                        &programs::built_in(),
+                    )?;
+                    config::json_schema_with(&modules)
+                }
+            };
+            println!("{schema}");
             Ok(ExitCode::SUCCESS)
         }
         Cmd::Export { section, output } => {

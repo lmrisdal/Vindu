@@ -232,7 +232,7 @@ impl Scheme {
                     SoundScheme::WindowsDefault => event_key
                         .open(".Default")
                         .and_then(|k| k.get_string(""))
-                        .map(|s| expand(&s))
+                        .map(|s| super::expand_env(&s))
                         .unwrap_or_default(),
                 };
                 out.push((format!(r"{apps_path}\{app}\{event}"), sound));
@@ -255,31 +255,11 @@ impl Scheme {
                     .open(format!(r"{event}\.Current"))
                     .and_then(|k| k.get_string(""))
                     .unwrap_or_default();
-                !expand(&now).eq_ignore_ascii_case(sound)
+                !super::expand_env(&now).eq_ignore_ascii_case(sound)
             })
             .collect();
         Ok((current, differ))
     }
-}
-
-/// Expands `%VAR%` references, as Windows does when playing the sound.
-fn expand(text: &str) -> String {
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(start) = rest.find('%') {
-        let Some(len) = rest[start + 1..].find('%') else {
-            break;
-        };
-        let name = &rest[start + 1..start + 1 + len];
-        out.push_str(&rest[..start]);
-        match std::env::var(name) {
-            Ok(value) if !name.is_empty() => out.push_str(&value),
-            _ => out.push_str(&rest[start..start + len + 2]),
-        }
-        rest = &rest[start + len + 2..];
-    }
-    out.push_str(rest);
-    out
 }
 
 fn scheme_name(raw: &str) -> Option<&'static str> {
@@ -367,11 +347,14 @@ mod tests {
     fn expands_variables() {
         let root = std::env::var("SystemRoot").unwrap();
         assert_eq!(
-            expand(r"%SystemRoot%\media\a.wav"),
+            crate::settings::expand_env(r"%SystemRoot%\media\a.wav"),
             format!(r"{root}\media\a.wav")
         );
-        assert_eq!(expand("50% off"), "50% off");
-        assert_eq!(expand("%NoSuchVariable%"), "%NoSuchVariable%");
+        assert_eq!(crate::settings::expand_env("50% off"), "50% off");
+        assert_eq!(
+            crate::settings::expand_env("%NoSuchVariable%"),
+            "%NoSuchVariable%"
+        );
     }
 
     #[test]

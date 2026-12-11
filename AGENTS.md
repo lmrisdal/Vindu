@@ -64,8 +64,10 @@ cd docs && npm run dev         # docs site at localhost:4321/vindu (needs Node 2
 | `src/features.rs` | Windows optional features (Hyper-V, Sandbox) for `tweaks`: state read from the registry, changed through the DISM API (`dismapi.dll`) |
 | `src/services.rs` | `services` section: service startup type through the service control manager |
 | `src/registry.rs` | Registry resources (value, absent value or key, DWORD bits) and hive/path parsing |
-| `src/packages/` | `packages` section. `mod.rs`: config types (one map per manager); `winget.rs`: winget and Store apps (one `winget export` to check everything, `winget install`/`uninstall` per package); `scoop.rs`: scoop buckets and apps (checked in scoop's folder, changed through `scoop`), and scoop itself as the app `scoop` (`packages.scoop.enable`, required in a `scoop` section and needed by anything installed with scoop; installed from get.scoop.sh) |
+| `src/packages/` | `packages` section. `mod.rs`: config types (one map per manager); `winget.rs`: winget and Store apps (one `winget export` to check everything, `winget install`/`uninstall` per package); `scoop.rs`: scoop buckets and apps (checked in scoop's folder, changed through `scoop`), and scoop itself as the app `scoop` (`packages.scoop.enable`, required in a `scoop` section and needed by anything installed with scoop; installed from get.scoop.sh); `github.rs`: portable apps from GitHub releases (`.exe` or `.zip`) in `%LOCALAPPDATA%\vindu\apps\<repo>`, added to the user PATH and kept at the latest release |
 | `src/wsl/` | `wsl` section. `mod.rs`: config types, installing WSL and distros (via `wsl.exe`, checked in the `Lxss` registry key); `wslconfig.rs`: `.wslconfig`; `distro.rs`: user, `wsl.conf`, apt and scripts inside a distro (commands run as root through `wsl --exec`); `ini.rs`: INI editing |
+| `src/http.rs` | HTTPS GET through WinHTTP, and SHA-256 through BCrypt |
+| `src/programs/module.rs` | `modules` section: programs defined in YAML module files (local, or a URL pinned by SHA-256 and cached in `%LOCALAPPDATA%\vindu\modules`), their options checked and turned into registry, JSON, INI, file and PowerShell resources. Not to be confused with `src/modules.rs` |
 | `src/state.rs` | State file: packages vindu installed, per config file, so they can be removed once dropped |
 | `src/programs/` | `programs` section, one file per program (`git.rs`, `windows_terminal.rs`); `gitconfig.rs` and `jsonc.rs` read and edit git config and JSON-with-comments files in place, keeping comments and formatting |
 | `src/effects.rs` | One-off actions after apply (live mouse update, Explorer and WSL restarts) |
@@ -82,7 +84,7 @@ cd docs && npm run dev         # docs site at localhost:4321/vindu (needs Node 2
 ## Conventions
 
 - **Config layout:** the top level is `imports`, `packages`, `programs`,
-  `settings`, `tweaks`, `services`, `registry` and `wsl`. Options with a page in Settings
+  `modules`, `settings`, `tweaks`, `services`, `registry` and `wsl`. Options with a page in Settings
   go in `settings`; ones without (policies, boot and hardware behavior) go in
   `tweaks`, flat, as `tweaks.<option>`. A policy tweak turned back to the
   Windows default deletes the policy rather than writing the opposite value. Windows settings go under `settings.<area>.<option>`,

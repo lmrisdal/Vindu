@@ -91,6 +91,29 @@ pub fn set(text: &str, wanted: &str, key: &str, value: &str) -> String {
     out
 }
 
+/// `text` without the lines for `key` in `[section]`.
+pub fn remove(text: &str, wanted: &str, key: &str) -> String {
+    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut current = String::new();
+    let mut out: Vec<&str> = Vec::new();
+    for line in text.lines() {
+        if let Some(name) = section(line) {
+            current = name.to_string();
+        } else if current.eq_ignore_ascii_case(wanted)
+            && entry(line).is_some_and(|(k, _)| k.eq_ignore_ascii_case(key))
+        {
+            continue;
+        }
+        out.push(line);
+    }
+    if out.is_empty() {
+        return String::new();
+    }
+    let mut out = out.join(newline);
+    out.push_str(newline);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,5 +147,12 @@ mod tests {
             set("[wsl2]\nmemory=4GB\n", "experimental", "sparseVhd", "true"),
             "[wsl2]\nmemory=4GB\n\n[experimental]\nsparseVhd=true\n"
         );
+    }
+
+    #[test]
+    fn remove_drops_the_key() {
+        let text = "[a]\r\nx=1\r\ny=2\r\n[b]\r\nx=3\r\n";
+        assert_eq!(remove(text, "A", "X"), "[a]\r\ny=2\r\n[b]\r\nx=3\r\n");
+        assert_eq!(remove(text, "a", "z"), text);
     }
 }

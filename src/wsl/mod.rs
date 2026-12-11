@@ -7,7 +7,7 @@
 //! in `wslconfig.rs`.
 
 mod distro;
-mod ini;
+pub mod ini;
 mod wslconfig;
 
 use std::borrow::Cow;

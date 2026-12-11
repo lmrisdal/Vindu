@@ -143,6 +143,12 @@ fn app_name(key: &str) -> &str {
     name
 }
 
+/// The folder of an installed app's current version, for `name` or
+/// `bucket/name`.
+pub fn app_dir(name: &str) -> Result<PathBuf> {
+    Ok(root()?.join("apps").join(app_name(name)).join("current"))
+}
+
 fn is_installed(name: &str) -> Result<bool> {
     Ok(root()?.join("apps").join(name).join("current").exists())
 }

@@ -23,6 +23,7 @@ const SECTIONS: &[&str] = &[
     "packages.winget",
     "packages.msstore",
     "packages.scoop",
+    "packages.github",
     "wsl",
 ];
 
@@ -86,9 +87,9 @@ pub fn export(section: Option<&str>) -> Result<Mapping> {
 /// `packages`, or one package manager in it.
 fn packages(only: Option<&str>) -> Result<Mapping> {
     if let Some(only) = only
-        && !["winget", "msstore", "scoop"].contains(&only)
+        && !["winget", "msstore", "scoop", "github"].contains(&only)
     {
-        bail!("no package manager `{only}`; they are winget, msstore, scoop");
+        bail!("no package manager `{only}`; they are winget, msstore, scoop, github");
     }
     let wants = |name: &str| only.is_none_or(|o| o == name);
     let mut out = Mapping::new();
@@ -129,6 +130,25 @@ fn packages(only: Option<&str>) -> Result<Mapping> {
             scoop.insert("apps".into(), Value::Mapping(apps.collect()));
         }
         out.insert("scoop".into(), Value::Mapping(scoop));
+    }
+    if wants("github") {
+        let apps: Mapping = crate::packages::github::capture()?
+            .into_iter()
+            .map(|(repo, pattern)| {
+                let value = match pattern {
+                    Some(asset) => {
+                        let mut options = Mapping::new();
+                        options.insert("asset".into(), asset.into());
+                        Value::Mapping(options)
+                    }
+                    None => true.into(),
+                };
+                (repo.into(), value)
+            })
+            .collect();
+        if !apps.is_empty() {
+            out.insert("github".into(), Value::Mapping(sorted(apps)));
+        }
     }
     Ok(out)
 }

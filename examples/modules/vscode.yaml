@@ -1,0 +1,43 @@
+# A module: a program vindu doesn't know, defined here and set up under
+# `programs.vscode` once the config lists it in `modules`.
+description: Visual Studio Code, with a few of its user settings
+package: winget:Microsoft.VisualStudioCode # default; `programs.vscode.package` can override it
+# requires: [winget:Git.Git] # other packages the program needs, installed with it
+
+# The options `programs.vscode` takes besides `enable` and `package`. An
+# option left out of the config is not managed. Types: boolean, string,
+# integer, enum (with `values`) and map.
+options:
+  fontSize:
+    type: integer
+    description: Editor font size
+    example: 14
+  colorTheme:
+    type: string
+    description: Color theme, by the name VS Code shows for it
+    example: Default Dark Modern
+  formatOnSave:
+    type: boolean
+    description: Format a file when it is saved
+  autoSave:
+    type: enum
+    values: ["off", afterDelay, onFocusChange, onWindowChange]
+    description: When files are saved automatically
+  disableTelemetry:
+    type: boolean
+    description: Turn telemetry off; false goes back to VS Code's default
+
+# What the options turn into: registry, json (with set), ini (with set),
+# file (with content) or run (PowerShell check/apply/undo). Strings can use
+# ${option}, ${package.dir} (for github: and scoop: packages) and ${env:NAME}.
+resources:
+  - json: '%APPDATA%\Code\User\settings.json' # comments in the file are kept
+    set:
+      editor.fontSize: ${fontSize} # a key with dots in it is one key
+      workbench.colorTheme: ${colorTheme}
+      editor.formatOnSave: ${formatOnSave}
+      files.autoSave: ${autoSave}
+  - if: disableTelemetry # true sets the key, false removes it
+    json: '%APPDATA%\Code\User\settings.json'
+    set:
+      telemetry.telemetryLevel: "off"

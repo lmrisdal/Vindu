@@ -22,9 +22,15 @@ pub fn resources(
 ) -> Result<Vec<Box<dyn Resource>>> {
     let mut out: Vec<Box<dyn Resource>> = Vec::new();
 
-    let mut wanted = packages::wanted(&config.packages);
+    let mut wanted = packages::wanted(&config.packages)?;
     let mut program_settings = Vec::new();
-    programs::resources(&config.programs, &mut wanted, &mut program_settings)?;
+    let loaded = programs::module::load(&config.modules, &programs::built_in())?;
+    programs::resources(
+        &config.programs,
+        &loaded,
+        &mut wanted,
+        &mut program_settings,
+    )?;
     packages::resources(&config.packages, wanted, state.packages(), &mut out)?;
     out.extend(program_settings);
     settings::resources(&config.settings, &mut out)?;

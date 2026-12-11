@@ -1,6 +1,8 @@
-//! `packages` section: apps from winget, the Microsoft Store and scoop, one
-//! map per package manager, keyed by that manager's own id.
+//! `packages` section: apps from winget, the Microsoft Store, scoop and
+//! GitHub releases, one map per package manager, keyed by that manager's
+//! own id.
 
+pub mod github;
 pub mod scoop;
 pub mod winget;
 
@@ -28,6 +30,43 @@ pub struct Packages {
 
     /// scoop itself, its buckets and apps, installed for the current user.
     pub scoop: Option<Scoop>,
+
+    /// Portable apps from GitHub releases, keyed by `owner/repo`, installed
+    /// for the current user in `%LOCALAPPDATA%\vindu\apps\<repo>` and added
+    /// to the user PATH. `true` installs the latest release and keeps it up
+    /// to date, `false` uninstalls the app. The release file must be a
+    /// single `.exe` (saved as `<repo>.exe`) or a `.zip`; installers are not
+    /// supported.
+    #[serde(default)]
+    pub github: BTreeMap<String, GithubApp>,
+}
+
+/// An app from GitHub releases.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum GithubApp {
+    /// `true` to install the latest release, `false` to uninstall the app.
+    Enabled(bool),
+    /// Which file or release to install.
+    Options(GithubOptions),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct GithubOptions {
+    /// The release file to install, by name; `*` matches any text. Needed
+    /// when the release has more than one file for 64-bit Windows. Default:
+    /// the single `.exe` or `.zip` for 64-bit Windows.
+    #[schemars(example = "*x86_64-pc-windows-msvc.zip")]
+    pub asset: Option<String>,
+    /// The release to install, by tag. Default: the latest release, updated
+    /// on every apply.
+    #[schemars(example = "v1.2.0")]
+    pub version: Option<String>,
+    /// The SHA-256 the release file must have, so it can't change without
+    /// you noticing. Only with `version`. Leave it empty (`""`) and `plan`
+    /// says what it is.
+    pub sha256: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, Deserialize, JsonSchema)]
@@ -67,15 +106,17 @@ pub enum Spec {
     Msstore(String),
     /// `name` or `bucket/name`.
     Scoop(String),
+    Github(github::Repo),
 }
 
 impl Spec {
     /// Its key in the state file, e.g. `winget:Git.Git` or `scoop:vlc`.
-    fn key(&self) -> String {
+    pub fn key(&self) -> String {
         match self {
             Spec::Winget(id) => format!("winget:{id}"),
             Spec::Msstore(id) => format!("msstore:{id}"),
             Spec::Scoop(name) => scoop::key(name),
+            Spec::Github(repo) => github::key(&repo.repo),
         }
     }
 
@@ -90,6 +131,7 @@ impl Spec {
             "winget" => Spec::Winget(id),
             "msstore" => Spec::Msstore(id),
             "scoop" => Spec::Scoop(id),
+            "github" => Spec::Github(github::Repo::parse(&id)?),
             _ => return None,
         })
     }
@@ -105,6 +147,7 @@ impl Spec {
                     dropped,
                 });
             }
+            Spec::Github(repo) => return Box::new(github::App::new(repo, install, dropped)),
         };
         Box::new(winget::Package {
             id,
@@ -131,7 +174,7 @@ pub struct Wanted {
 const SCOOP_ENABLE: &str = "packages.scoop.enable";
 
 /// The packages listed in the `packages` section.
-pub fn wanted(packages: &Packages) -> Vec<Wanted> {
+pub fn wanted(packages: &Packages) -> Result<Vec<Wanted>> {
     let mut out = Vec::new();
     let no_apps = BTreeMap::new();
     if let Some(scoop) = &packages.scoop {
@@ -165,7 +208,31 @@ pub fn wanted(packages: &Packages) -> Vec<Wanted> {
             });
         }
     }
-    out
+    for (repo, app) in &packages.github {
+        let from = format!("packages.github[\"{repo}\"]");
+        let Some(mut spec) = github::Repo::parse(repo) else {
+            bail!("{from}: expected owner/repo");
+        };
+        let install = match app {
+            GithubApp::Enabled(install) => *install,
+            GithubApp::Options(options) => {
+                if options.sha256.is_some() && options.version.is_none() {
+                    bail!("{from}: `sha256` needs `version`, since the latest release changes");
+                }
+                spec.asset.clone_from(&options.asset);
+                spec.version.clone_from(&options.version);
+                spec.sha256 = options.sha256.as_ref().map(|h| h.trim().to_lowercase());
+                true
+            }
+        };
+        out.push(Wanted {
+            spec: Spec::Github(spec),
+            install,
+            from,
+            uninstaller: None,
+        });
+    }
+    Ok(out)
 }
 
 /// Scoop buckets, the `wanted` packages (one resource per package), then
@@ -197,6 +264,8 @@ pub fn resources(
             None => bail!("{user} needs scoop; add `{SCOOP_ENABLE}: true`"),
         }
     }
+    let mut wanted = wanted;
+    merge_github_options(&mut wanted)?;
     let (scoop_itself, rest): (Vec<Wanted>, Vec<Wanted>) =
         wanted.into_iter().partition(|w| is_scoop(&w.spec));
 
@@ -218,6 +287,46 @@ pub fn resources(
         }
         if let Some(spec) = Spec::from_key(key) {
             out.push(spec.resource(false, true));
+        }
+    }
+    Ok(())
+}
+
+/// Gives every request for the same GitHub app the `asset`, `version` and
+/// `sha256` any of them sets, so a program's `github:` package can take
+/// them from `packages.github`. Fails if two set different ones.
+fn merge_github_options(wanted: &mut [Wanted]) -> Result<()> {
+    const FIELDS: [&str; 3] = ["asset", "version", "sha256"];
+    fn fields(repo: &mut github::Repo) -> [&mut Option<String>; 3] {
+        [&mut repo.asset, &mut repo.version, &mut repo.sha256]
+    }
+    // By lowercased key: the merged fields and where they were first set.
+    let mut merged: HashMap<String, ([Option<String>; 3], String)> = HashMap::new();
+    for want in wanted.iter_mut().filter(|w| w.install) {
+        let key = want.spec.key();
+        let Spec::Github(repo) = &mut want.spec else {
+            continue;
+        };
+        let (chosen, first) = merged
+            .entry(key.to_lowercase())
+            .or_insert_with(|| (Default::default(), want.from.clone()));
+        for ((field, ours), theirs) in FIELDS.iter().zip(fields(repo)).zip(chosen.iter_mut()) {
+            match (&*ours, &*theirs) {
+                (Some(a), Some(b)) if a != b => bail!(
+                    "{first} and {} give different `{field}` for {key}",
+                    want.from
+                ),
+                (Some(a), None) => *theirs = Some(a.clone()),
+                _ => {}
+            }
+        }
+    }
+    for want in wanted.iter_mut() {
+        let key = want.spec.key().to_lowercase();
+        if let (Spec::Github(repo), Some((chosen, _))) = (&mut want.spec, merged.get(&key)) {
+            for (field, value) in fields(repo).into_iter().zip(chosen) {
+                field.clone_from(value);
+            }
         }
     }
     Ok(())
@@ -289,7 +398,7 @@ mod tests {
         .map(String::from)
         .into();
         let mut out = Vec::new();
-        resources(&packages, wanted(&packages), &installed, &mut out).unwrap();
+        resources(&packages, wanted(&packages).unwrap(), &installed, &mut out).unwrap();
         let labels: Vec<String> = out.iter().map(|r| r.label()).collect();
         assert_eq!(
             labels,
@@ -340,7 +449,7 @@ mod wanted_tests {
     }
 
     fn error(packages: &Packages, extra: Vec<Wanted>) -> String {
-        let mut all = wanted(packages);
+        let mut all = wanted(packages).unwrap();
         all.extend(extra);
         resources(packages, all, &BTreeSet::new(), &mut Vec::new())
             .unwrap_err()
@@ -353,7 +462,7 @@ mod wanted_tests {
         let scoop = packages.scoop.as_mut().unwrap();
         scoop.buckets.insert("extras".into(), Bucket::Known(true));
         let mut all = vec![want(Spec::Scoop("ripgrep".into()), true, "x")];
-        all.extend(wanted(&packages));
+        all.extend(wanted(&packages).unwrap());
         let mut out = Vec::new();
         resources(&packages, all, &BTreeSet::new(), &mut out).unwrap();
         let labels: Vec<String> = out.iter().map(|r| r.label()).collect();
@@ -372,7 +481,13 @@ mod wanted_tests {
         for enable in [true, false] {
             let packages = with_scoop(enable);
             let mut out = Vec::new();
-            resources(&packages, wanted(&packages), &BTreeSet::new(), &mut out).unwrap();
+            resources(
+                &packages,
+                wanted(&packages).unwrap(),
+                &BTreeSet::new(),
+                &mut out,
+            )
+            .unwrap();
             assert_eq!(out[0].label(), "package scoop:scoop");
         }
         // Without a scoop section, scoop isn't managed.
@@ -404,6 +519,45 @@ mod wanted_tests {
         let mut out = Vec::new();
         resources(&Packages::default(), gone, &BTreeSet::new(), &mut out).unwrap();
         assert_eq!(out.len(), 1);
+    }
+
+    #[test]
+    fn github_options_apply_to_every_request() {
+        let repo = |asset: Option<&str>| {
+            let mut repo = github::Repo::parse("sharkdp/fd").unwrap();
+            repo.asset = asset.map(String::from);
+            Spec::Github(repo)
+        };
+        let mut wanted = vec![
+            want(repo(None), true, "programs.fd"),
+            want(repo(Some("*msvc.zip")), true, "packages.github"),
+        ];
+        merge_github_options(&mut wanted).unwrap();
+        assert_eq!(wanted[0].spec, repo(Some("*msvc.zip")));
+        let mut pinned = github::Repo::parse("sharkdp/fd").unwrap();
+        pinned.sha256 = Some("abc".into());
+        let mut with_hash = vec![
+            want(Spec::Github(pinned.clone()), true, "packages.github"),
+            want(repo(None), true, "programs.fd"),
+        ];
+        merge_github_options(&mut with_hash).unwrap();
+        assert_eq!(with_hash[1].spec, Spec::Github(pinned));
+        wanted.push(want(repo(Some("*gnu.zip")), true, "x"));
+        assert!(merge_github_options(&mut wanted).is_err());
+    }
+
+    #[test]
+    fn github_sha256_needs_version() {
+        let packages = |options: &str| -> Packages {
+            serde_norway::from_str(&format!("github:\n  sharkdp/fd: {options}")).unwrap()
+        };
+        let err = wanted(&packages("{sha256: abc}")).unwrap_err().to_string();
+        assert!(err.contains("`sha256` needs `version`"), "{err}");
+        let found = wanted(&packages("{version: v1, sha256: ' ABC '}")).unwrap();
+        let Spec::Github(repo) = &found[0].spec else {
+            panic!("not a github package");
+        };
+        assert_eq!(repo.sha256.as_deref(), Some("abc"));
     }
 
     #[test]

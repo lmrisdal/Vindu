@@ -21,6 +21,14 @@ packages:
     apps:
       ripgrep: true
       extras/vlc: true # bucket/name to install from a specific bucket, or the URL of an app manifest (https://.../app.json)
+  github: # portable apps from GitHub releases, keyed by owner/repo; kept at the latest release
+    junegunn/fzf: true
+    BurntSushi/ripgrep:
+      asset: "*x86_64-pc-windows-msvc.zip" # which release file, when there are several; * matches any text
+    sharkdp/fd:
+      asset: "*x86_64-pc-windows-msvc.zip"
+      version: v10.2.0 # a release tag; default: the latest release
+      sha256: 92ac9e6b0a0c6ecdab638ffe210dc786403fff4c66373604cf70df27be45e4fe # only with version; leave empty ("") and plan says what it is
 
 # Apps that vindu installs and configures. enable: true installs the program
 # and manages its settings; false uninstalls it. Dropping a program that vindu
@@ -55,6 +63,20 @@ programs:
     opacity: 100 # 0 to 100; default: 100
     extraSettings: # any other setting, by its path in settings.json
       profiles.defaults.bellStyle: none
+  vscode: # a program from a module (see modules below)
+    enable: true
+    fontSize: 14
+    formatOnSave: true
+    autoSave: onFocusChange
+    disableTelemetry: true
+
+# Programs vindu doesn't know, defined in module files and set up under
+# programs.<name>. See examples/modules/vscode.yaml for what a module holds.
+modules:
+  vscode: modules/vscode.yaml # relative to this file
+  # someTool: # a module on the web, pinned by its SHA-256
+  #   url: https://raw.githubusercontent.com/me/modules/main/some-tool.yaml
+  #   sha256: "" # left empty, plan says what it is
 
 # Windows settings, grouped by the part of Windows they belong to. Every
 # option is optional; leave out what you don't want vindu to manage.

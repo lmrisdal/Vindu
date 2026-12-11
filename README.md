@@ -43,8 +43,8 @@ Documentation: https://lmrisdal.github.io/vindu/
 
 | Section    | What it covers                                                                                                  |
 | ---------- | --------------------------------------------------------------------------------------------------------------- |
-| `packages` | Apps installed with winget, from the winget repository or the Microsoft Store, or with scoop.                   |
-| `programs` | Apps Vindu installs and configures, such as Git and Windows Terminal, or removes, such as Edge and OneDrive.    |
+| `packages` | Apps installed with winget, from the winget repository or the Microsoft Store, with scoop, or from GitHub releases. |
+| `programs` | Apps Vindu installs and configures, such as Git and Windows Terminal, or removes, such as Edge and OneDrive. Others can be added with `modules`. |
 | `settings` | Windows settings, grouped and named like the pages of the Settings app.                                         |
 | `tweaks`   | Changes without a page in Settings: policies, the classic right-click menu, hibernation, AI features and more.  |
 | `services` | The startup type of Windows services.                                                                           |

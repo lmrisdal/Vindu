@@ -10,12 +10,14 @@ pub mod edge;
 pub mod git;
 pub mod gitconfig;
 pub mod jsonc;
+pub mod module;
 pub mod onedrive;
 pub mod windows_terminal;
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::de;
 use serde::{Deserialize, Deserializer};
@@ -23,9 +25,10 @@ use serde::{Deserialize, Deserializer};
 use crate::packages::{Spec, Wanted};
 use crate::resource::Resource;
 
-/// Apps that vindu installs and configures, keyed by program.
+/// Apps that vindu installs and configures, keyed by program: the built-in
+/// ones, and any defined by a module in `modules`.
 #[derive(Debug, Default, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
+#[serde(rename_all = "camelCase")]
 pub struct Programs {
     /// Removes Microsoft Edge, which comes with Windows, or installs it again.
     pub edge: Option<edge::Edge>,
@@ -35,6 +38,20 @@ pub struct Programs {
     pub onedrive: Option<onedrive::OneDrive>,
     /// Installs Windows Terminal and sets its options in `settings.json`.
     pub windows_terminal: Option<windows_terminal::WindowsTerminal>,
+    /// Programs defined by modules, checked against their module.
+    #[serde(flatten)]
+    #[schemars(skip)]
+    pub from_modules: BTreeMap<String, serde_norway::Value>,
+}
+
+/// The names of the built-in programs, as written in the config.
+pub fn built_in() -> Vec<String> {
+    let schema = schemars::schema_for!(Programs);
+    schema
+        .get("properties")
+        .and_then(|p| p.as_object())
+        .map(|p| p.keys().cloned().collect())
+        .unwrap_or_default()
 }
 
 /// The package a program installs: `manager:id`, or `none` to only manage
@@ -53,7 +70,7 @@ impl<'de> Deserialize<'de> for Package {
         }
         Spec::from_key(&text).map(Package::Install).ok_or_else(|| {
             de::Error::custom(format!(
-                "{text}: expected winget:<id>, msstore:<id>, scoop:<name> or none"
+                "{text}: expected winget:<id>, msstore:<id>, scoop:<name>, github:<owner>/<repo> or none"
             ))
         })
     }
@@ -67,9 +84,10 @@ impl JsonSchema for Package {
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
         json_schema!({
             "description": "`winget:<id>`, `msstore:<id>`, `scoop:<name>` (or \
-                `scoop:<bucket>/<name>`), or `none` to only manage the program's settings.",
+                `scoop:<bucket>/<name>`), `github:<owner>/<repo>`, or `none` to only manage \
+                the program's settings.",
             "type": "string",
-            "pattern": "^(none|(winget|msstore|scoop):.+)$"
+            "pattern": "^(none|(winget|msstore|scoop):.+|github:[^/]+/[^/]+)$"
         })
     }
 }
@@ -100,6 +118,7 @@ fn wanted(
 /// Adds each program's package to `packages` and its settings to `out`.
 pub fn resources(
     programs: &Programs,
+    modules: &BTreeMap<String, module::Loaded>,
     packages: &mut Vec<Wanted>,
     out: &mut Vec<Box<dyn Resource>>,
 ) -> Result<()> {
@@ -114,6 +133,17 @@ pub fn resources(
     }
     if let Some(terminal) = &programs.windows_terminal {
         windows_terminal::resources(terminal, packages, out)?;
+    }
+    for (name, value) in &programs.from_modules {
+        let Some(loaded) = modules.get(name) else {
+            let mut known = built_in();
+            known.extend(modules.keys().cloned());
+            bail!(
+                "programs.{name}: no such program; programs are {}, or add a module for it to `modules`",
+                known.join(", ")
+            );
+        };
+        module::resources(name, loaded, value, packages, out)?;
     }
     Ok(())
 }

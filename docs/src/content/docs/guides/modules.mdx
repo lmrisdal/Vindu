@@ -1,0 +1,183 @@
+---
+title: Writing a Module
+description: Define a program Vindu doesn't know in a YAML file, with its package and options.
+---
+
+A module adds a program to `programs` without changing Vindu. It is a YAML file that says which
+package to install, which options the program takes, and what each option changes on the machine.
+Once the config lists it in [`modules`](/vindu/reference/config-file/#modules), the program works
+like a built-in one: `plan` shows its changes, `enable: false` uninstalls it, and dropping it
+uninstalls the package Vindu installed.
+
+```yaml title="vindu.yaml"
+modules:
+  vscode: modules/vscode.yaml
+
+programs:
+  vscode:
+    enable: true
+    fontSize: 14
+    disableTelemetry: true
+```
+
+```yaml title="modules/vscode.yaml"
+description: Visual Studio Code, with a few of its user settings
+package: winget:Microsoft.VisualStudioCode
+
+options:
+  fontSize:
+    type: integer
+    description: Editor font size
+    example: 14
+  disableTelemetry:
+    type: boolean
+    description: Turn telemetry off; false goes back to VS Code's default
+
+resources:
+  - json: '%APPDATA%\Code\User\settings.json'
+    set:
+      editor.fontSize: ${fontSize}
+  - if: disableTelemetry
+    json: '%APPDATA%\Code\User\settings.json'
+    set:
+      telemetry.telemetryLevel: "off"
+```
+
+```
+  = package winget:Microsoft.VisualStudioCode
+  ~ programs.vscode: %APPDATA%\Code\User\settings.json editor.fontSize: 12 -> 14
+  + programs.vscode: %APPDATA%\Code\User\settings.json telemetry.telemetryLevel: "off"
+```
+
+## The program's config
+
+`programs.<name>` takes `enable` (required), `package` to install from another package than the
+module's (`none` for no package), and the module's options. An unknown option, or a value of the
+wrong type, is an error.
+
+`enable: false` uninstalls the package and leaves the program's settings alone, like a built-in
+program.
+
+## `package` and `requires`
+
+`package` is the package to install the program from, written as for a program:
+`winget:<id>`, `msstore:<id>`, `scoop:<name>` or `github:<owner>/<repo>`. Leave it out for a
+program with no package. A `github:` package whose release has several Windows files needs an
+`asset`: give it under [`packages.github`](/vindu/reference/config-file/#github), and the program
+uses it too (the same goes for `version`). `requires` lists other packages the program needs; they are installed
+with it, and uninstalled once no program needs them if Vindu installed them.
+
+## `options`
+
+The options the program takes, by name. Each has a `type`:
+
+| Type      | Value                                                          |
+| --------- | -------------------------------------------------------------- |
+| `boolean` | `true` or `false`                                              |
+| `string`  | text                                                           |
+| `integer` | a whole number                                                 |
+| `enum`    | one of `values`, e.g. `values: [Percent, Bar]`                 |
+| `map`     | a mapping, passed on as it is (e.g. into a JSON file)          |
+
+`description` and `example` are shown in the editor when the schema comes from
+`vindu schema -c vindu.yaml`. `enable` and `package` can't be option names.
+
+An option that the config leaves out is not managed: every value that uses it is skipped.
+
+## `resources`
+
+What the options turn into, as a list. Each item is one of these:
+
+### `registry`
+
+Registry values, by key path (`HKCU\...`, `HKLM\...`, `HKU\...`), then value name. Text is written
+as `REG_SZ`, a number as `REG_DWORD`, `true`/`false` as `1`/`0`. `HKLM` needs admin.
+
+```yaml
+- registry:
+    HKCU\Software\SomeApp:
+      Theme: ${theme}
+```
+
+### `json`
+
+Keys to set in a JSON file, which may have comments. `set` follows the file's nesting; a key
+with dots in it (as in VS Code's settings) is one key. Comments and formatting in the file are
+kept. A file that doesn't exist yet is created.
+
+```yaml
+- json: '%APPDATA%\Code\User\settings.json'
+  set:
+    editor.fontSize: ${fontSize}
+    workbench:
+      colorTheme: ${theme}
+```
+
+### `ini`
+
+Keys to set in an INI file, by section, then key.
+
+```yaml
+- ini: '%APPDATA%\SomeApp\app.ini'
+  set:
+    General:
+      language: ${language}
+```
+
+### `file`
+
+A whole file, written with `content`.
+
+```yaml
+- file: '%USERPROFILE%\.someapprc'
+  content: |
+    theme = ${theme}
+```
+
+### `run`
+
+PowerShell commands, for what the others can't do. `check` says whether the change is already
+made: it passes when it outputs `True`, fails when it outputs `False`, and otherwise passes when
+it runs without failing. `apply` makes the change, and `check` must pass afterwards. `admin: true`
+marks commands that need administrator rights.
+
+```yaml
+- run:
+    check: (Get-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0).State -eq 'Installed'
+    apply: Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+    undo: Remove-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+    admin: true
+```
+
+Option values are put into commands as they are, without quoting.
+
+## Variables
+
+Any text in a resource can use:
+
+- `${option}`: an option's value. Text that is only `${option}` keeps the value's type, so a
+  number stays a number in JSON and becomes a `REG_DWORD` in the registry.
+- `${package.dir}`: the folder the program's package is installed in. Only `github:` and
+  `scoop:` packages have one.
+- `${env:NAME}`: an environment variable.
+
+File paths also expand `%VARIABLE%`, as Windows does.
+
+## `if`
+
+`if: <boolean option>` makes a resource follow that option: `true` applies it, `false` undoes it,
+and leaving the option out leaves it alone. Undoing deletes the registry values, removes the
+keys from the JSON or INI file, deletes the file, or runs `undo`, which a `run` with `if` needs.
+
+```yaml
+- if: disableTelemetry
+  json: '%APPDATA%\Code\User\settings.json'
+  set:
+    telemetry.telemetryLevel: "off"
+```
+
+## Sharing a module
+
+A module can be put anywhere on the web and listed with its `url` and `sha256`; see
+[`modules`](/vindu/reference/config-file/#modules). Read a module before you use it: its `run`
+commands run as you.

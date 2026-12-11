@@ -11,6 +11,13 @@
         "type": "string"
       }
     },
+    "modules": {
+      "description": "Programs defined in module files rather than in vindu, keyed by the\nprogram's name under `programs`. A path is relative to the config\nfile; a module on the web needs `url` and its `sha256`.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Source"
+      }
+    },
     "packages": {
       "description": "Apps to install, one map per package manager: `winget`, `msstore`\n(the Microsoft Store, through winget) and `scoop`.",
       "$ref": "#/$defs/Packages"
@@ -900,6 +907,52 @@
         "enable"
       ]
     },
+    "GithubApp": {
+      "description": "An app from GitHub releases.",
+      "anyOf": [
+        {
+          "description": "`true` to install the latest release, `false` to uninstall the app.",
+          "type": "boolean"
+        },
+        {
+          "description": "Which file or release to install.",
+          "$ref": "#/$defs/GithubOptions"
+        }
+      ]
+    },
+    "GithubOptions": {
+      "type": "object",
+      "properties": {
+        "asset": {
+          "description": "The release file to install, by name; `*` matches any text. Needed\nwhen the release has more than one file for 64-bit Windows. Default:\nthe single `.exe` or `.zip` for 64-bit Windows.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "*x86_64-pc-windows-msvc.zip"
+          ]
+        },
+        "sha256": {
+          "description": "The SHA-256 the release file must have, so it can't change without\nyou noticing. Only with `version`. Leave it empty (`\"\"`) and `plan`\nsays what it is.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "description": "The release to install, by tag. Default: the latest release, updated\non every apply.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "v1.2.0"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "Hotkey": {
       "description": "A hot key for switching input languages or keyboard layouts.",
       "oneOf": [
@@ -1575,13 +1628,20 @@
       ]
     },
     "Package": {
-      "description": "`winget:<id>`, `msstore:<id>`, `scoop:<name>` (or `scoop:<bucket>/<name>`), or `none` to only manage the program's settings.",
+      "description": "`winget:<id>`, `msstore:<id>`, `scoop:<name>` (or `scoop:<bucket>/<name>`), `github:<owner>/<repo>`, or `none` to only manage the program's settings.",
       "type": "string",
-      "pattern": "^(none|(winget|msstore|scoop):.+)$"
+      "pattern": "^(none|(winget|msstore|scoop):.+|github:[^/]+/[^/]+)$"
     },
     "Packages": {
       "type": "object",
       "properties": {
+        "github": {
+          "description": "Portable apps from GitHub releases, keyed by `owner/repo`, installed\nfor the current user in `%LOCALAPPDATA%\\vindu\\apps\\<repo>` and added\nto the user PATH. `true` installs the latest release and keeps it up\nto date, `false` uninstalls the app. The release file must be a\nsingle `.exe` (saved as `<repo>.exe`) or a `.zip`; installers are not\nsupported.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/GithubApp"
+          }
+        },
         "msstore": {
           "description": "Microsoft Store apps, installed with winget, keyed by Store id (e.g.\n`9PFXXSHC64H3`). `true` installs the app, `false` uninstalls it.",
           "type": "object",
@@ -1974,7 +2034,7 @@
       "additionalProperties": false
     },
     "Programs": {
-      "description": "Apps that vindu installs and configures, keyed by program.",
+      "description": "Apps that vindu installs and configures, keyed by program: the built-in\nones, and any defined by a module in `modules`.",
       "type": "object",
       "properties": {
         "edge": {
@@ -2021,8 +2081,7 @@
             }
           ]
         }
-      },
-      "additionalProperties": false
+      }
     },
     "Region": {
       "type": "object",
@@ -2572,6 +2631,19 @@
       "enum": [
         "windowsDefault",
         "noSounds"
+      ]
+    },
+    "Source": {
+      "description": "Where a module file comes from.",
+      "anyOf": [
+        {
+          "description": "Path of the module file, relative to the config file that lists it.",
+          "type": "string"
+        },
+        {
+          "description": "A module file on the web.",
+          "$ref": "#/$defs/UrlSource"
+        }
       ]
     },
     "Start": {
@@ -3178,6 +3250,24 @@
         }
       },
       "additionalProperties": false
+    },
+    "UrlSource": {
+      "type": "object",
+      "properties": {
+        "sha256": {
+          "description": "The file's SHA-256, so it can't change without you noticing. Leave\nit empty to have vindu say what it is.",
+          "type": "string"
+        },
+        "url": {
+          "description": "`https://` URL of the module file.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "sha256"
+      ]
     },
     "WallpaperFit": {
       "type": "string",

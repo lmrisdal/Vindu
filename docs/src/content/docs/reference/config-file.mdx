@@ -7,8 +7,9 @@ A config file has eight top-level sections, all optional:
 
 ```yaml
 imports: [] # other config files to merge in
-packages: {} # apps to install with winget or scoop
+packages: {} # apps to install with winget, scoop or from GitHub releases
 programs: {} # apps to install and configure
+modules: {} # programs defined in module files
 settings: {} # Windows settings
 tweaks: {} # changes without a page in Settings
 services: {} # startup type of Windows services
@@ -58,9 +59,12 @@ packages:
     apps:
       ripgrep: true
       extras/vlc: true
+  github:
+    junegunn/fzf: true
 ```
 
-Vindu doesn't upgrade packages.
+Vindu doesn't upgrade packages, except apps from [`github`](#github), which it keeps at the
+latest release.
 
 ### Removing packages
 
@@ -171,6 +175,82 @@ packages:
 
 - **Type:** map of app name, `bucket/name` or manifest URL → `true` or `false`
 
+### `github`
+
+Portable apps from GitHub releases, keyed by `owner/repo`, for apps that aren't in winget or
+scoop. Each is installed for the current user in its own folder,
+`%LOCALAPPDATA%\vindu\apps\<repo>`, which is added to the user PATH. Programs started after
+`apply` see the new PATH; open terminals need restarting.
+
+```yaml
+packages:
+  github:
+    junegunn/fzf: true # the latest release
+    BurntSushi/ripgrep:
+      asset: "*x86_64-pc-windows-msvc.zip" # which file, when there are several
+    sharkdp/fd:
+      asset: "*x86_64-pc-windows-msvc.zip"
+      version: v10.2.0 # this release instead of the latest
+      sha256: 92ac9e6b0a0c6ecdab638ffe210dc786403fff4c66373604cf70df27be45e4fe # the file must have this hash
+```
+
+`true` installs the latest release, and every `apply` updates it to a newer one. `plan` shows the
+update as `~ package github:junegunn/fzf: v0.74.0 -> v0.75.0`. `false` uninstalls the app,
+deleting its folder and removing it from PATH.
+
+The release file must be a single `.exe`, which is saved as `<repo>.exe`, or a `.zip`, which is
+extracted; a single top folder in the zip is left out. Installers (`.msi`, setup programs) aren't
+supported. Without `asset`, Vindu picks the one `.exe` or `.zip` for 64-bit Windows, leaving out
+files whose names mention another system (`linux`, `darwin`, `arm64`, `i686`, ...). If it can't
+tell which one it is, `plan` lists the candidates and asks for `asset`.
+
+Downloads are checked against the SHA-256 GitHub gives for the file, or against the release's
+checksums file (`SHA256SUMS`, `checksums.txt` or `<file>.sha256`) when there is one. GitHub has
+given a SHA-256 for files uploaded since mid-2025; for an older file without a checksums file,
+`plan` says so:
+
+```
+  + package github:jqlang/jq: install jq-1.6 (no checksum to verify against)
+```
+
+These checks catch a damaged or tampered download, not a release that was changed: whoever
+publishes a release also sets its checksums. To make sure a pinned `version` stays the file you
+checked, give its [`sha256`](#sha256).
+
+An app's folder can be replaced while the app is running: files in use are renamed to
+`*.vindu-old` and deleted on a later `apply`.
+
+`plan` asks GitHub for each app's latest release, and GitHub allows 60 of those requests an hour
+without signing in. Set `GITHUB_TOKEN` (or `GH_TOKEN`) to a token to raise the limit. An app with
+a `version` that is already installed needs no request.
+
+- **Type:** map of `owner/repo` → `true`, `false`, or the options below
+
+#### `asset`
+
+The release file to install, by name; `*` matches any text and `?` one character. Case is
+ignored.
+
+- **Type:** string
+
+#### `version`
+
+The release to install, by its tag. Without it, the latest release.
+
+- **Type:** string
+
+#### `sha256`
+
+The SHA-256 the release file must have, so a pinned release can't be swapped for another file
+without you noticing (a release's files can be deleted and uploaded again under the same tag).
+Only with `version`, since the latest release changes. Leave it empty (`sha256: ""`) and `plan`
+says what it is: check the file, then copy the hash in.
+
+`plan` compares it with the hash GitHub gives, when there is one, and `apply` with the downloaded
+file. If they differ, the app isn't installed.
+
+- **Type:** string
+
 ## `programs`
 
 Apps that Vindu installs and configures, keyed by program. Each program has `enable`: `true`
@@ -186,7 +266,38 @@ programs:
     defaultBranch: main
 ```
 
-Each program's options are on its own page under **Programs** in the sidebar.
+Each program's options are on its own page under **Programs** in the sidebar. A program Vindu
+doesn't know can be added with a [module](#modules).
+
+## `modules`
+
+Programs defined in module files instead of in Vindu, keyed by the name the program gets under
+`programs`. A module says which package to install, which options the program takes, and what
+they turn into. See [Writing a Module](/vindu/guides/modules/) for the file format.
+
+```yaml
+modules:
+  vscode: modules/vscode.yaml # relative to this file
+  someTool:
+    url: https://raw.githubusercontent.com/me/modules/main/some-tool.yaml
+    sha256: 9b2f6e0c... # required for a URL
+
+programs:
+  vscode:
+    enable: true
+    fontSize: 14
+```
+
+- **Type:** map of program name → path, or `url` and `sha256`
+
+A module on the web must give its `sha256`, because a module can run commands: the hash means it
+can't change without you seeing it. Leave it empty (`sha256: ""`) and `plan` says what it is;
+read the file, then copy the hash in. To update, change the URL (or empty the hash) and do the
+same. A downloaded module is kept in `%LOCALAPPDATA%\vindu\modules`, so `plan` and `apply` don't
+download it again.
+
+A module can't use the name of a built-in program. Once a config has modules,
+`vindu schema -c vindu.yaml` writes a schema that also covers their options.
 
 ## `settings`
 
