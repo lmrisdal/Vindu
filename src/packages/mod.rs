@@ -19,9 +19,10 @@ use crate::resource::Resource;
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Packages {
     /// Apps from the winget repository, keyed by winget package id (e.g.
-    /// `Git.Git`). `true` installs the app, `false` uninstalls it.
+    /// `Git.Git`). `true` installs the app, `false` uninstalls it; an object
+    /// with `enable` also takes extra arguments for `winget install`.
     #[serde(default)]
-    pub winget: BTreeMap<String, bool>,
+    pub winget: BTreeMap<String, WingetApp>,
 
     /// Microsoft Store apps, installed with winget, keyed by Store id (e.g.
     /// `9PFXXSHC64H3`). `true` installs the app, `false` uninstalls it.
@@ -39,6 +40,40 @@ pub struct Packages {
     /// supported.
     #[serde(default)]
     pub github: BTreeMap<String, GithubApp>,
+}
+
+/// An app from the winget repository.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum WingetApp {
+    /// `true` to install the app, `false` to uninstall it.
+    Enabled(bool),
+    /// Whether to install the app, and how.
+    Options(WingetOptions),
+}
+
+impl WingetApp {
+    pub fn enable(&self) -> bool {
+        match self {
+            WingetApp::Enabled(enable) => *enable,
+            WingetApp::Options(options) => options.enable,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct WingetOptions {
+    /// `true` installs the app, `false` uninstalls it.
+    pub enable: bool,
+    /// Extra arguments for `winget install`, after the ones vindu always
+    /// passes (`--exact --silent --source winget --accept-package-agreements
+    /// --accept-source-agreements --disable-interactivity`). Giving one of
+    /// those yourself replaces it, and `--interactive` replaces `--silent`.
+    /// Only used when installing.
+    #[serde(default)]
+    #[schemars(example = ["--location", "D:\\Games\\Battle.net"])]
+    pub args: Vec<String>,
 }
 
 /// An app from GitHub releases.
@@ -136,7 +171,8 @@ impl Spec {
         })
     }
 
-    fn resource(self, install: bool, dropped: bool) -> Box<dyn Resource> {
+    /// `args`: extra arguments for `winget install` (winget packages only).
+    fn resource(self, install: bool, dropped: bool, args: Vec<String>) -> Box<dyn Resource> {
         let (id, source) = match self {
             Spec::Winget(id) => (id, winget::Source::Winget),
             Spec::Msstore(id) => (id, winget::Source::Msstore),
@@ -154,6 +190,7 @@ impl Spec {
             source,
             install,
             dropped,
+            args,
         })
     }
 }
@@ -185,13 +222,20 @@ pub fn wanted(packages: &Packages) -> Result<Vec<Wanted>> {
             uninstaller: None,
         });
     }
+    for (id, app) in &packages.winget {
+        out.push(Wanted {
+            spec: Spec::Winget(id.clone()),
+            install: app.enable(),
+            from: format!("packages.winget[\"{id}\"]"),
+            uninstaller: None,
+        });
+    }
     let sections = [
         (
-            "winget",
-            &packages.winget,
-            Spec::Winget as fn(String) -> Spec,
+            "msstore",
+            &packages.msstore,
+            Spec::Msstore as fn(String) -> Spec,
         ),
-        ("msstore", &packages.msstore, Spec::Msstore),
         (
             "scoop.apps",
             packages.scoop.as_ref().map_or(&no_apps, |s| &s.apps),
@@ -271,7 +315,20 @@ pub fn resources(
 
     // By lowercased state key, so a package asked for twice is one resource.
     let mut listed: HashMap<String, Wanted> = HashMap::new();
-    add_wanted(scoop_itself, &mut listed, out)?;
+    // `winget install` arguments by lowercased state key, so a program's
+    // winget package gets them too.
+    let args: HashMap<String, Vec<String>> = packages
+        .winget
+        .iter()
+        .filter_map(|(id, app)| match app {
+            WingetApp::Options(o) if !o.args.is_empty() => Some((
+                Spec::Winget(id.clone()).key().to_lowercase(),
+                o.args.clone(),
+            )),
+            _ => None,
+        })
+        .collect();
+    add_wanted(scoop_itself, &args, &mut listed, out)?;
     // Buckets next: apps may come from them.
     for (name, bucket) in buckets.into_iter().flatten() {
         out.push(Box::new(scoop::BucketResource {
@@ -279,14 +336,14 @@ pub fn resources(
             bucket: bucket.clone(),
         }));
     }
-    add_wanted(rest, &mut listed, out)?;
+    add_wanted(rest, &args, &mut listed, out)?;
 
     for key in installed {
         if listed.contains_key(&key.to_lowercase()) {
             continue;
         }
         if let Some(spec) = Spec::from_key(key) {
-            out.push(spec.resource(false, true));
+            out.push(spec.resource(false, true, Vec::new()));
         }
     }
     Ok(())
@@ -336,6 +393,7 @@ fn merge_github_options(wanted: &mut [Wanted]) -> Result<()> {
 /// places disagree on whether to install the same package.
 fn add_wanted(
     wanted: Vec<Wanted>,
+    args: &HashMap<String, Vec<String>>,
     listed: &mut HashMap<String, Wanted>,
     out: &mut Vec<Box<dyn Resource>>,
 ) -> Result<()> {
@@ -357,7 +415,10 @@ fn add_wanted(
         }
         match want.uninstaller {
             Some(uninstaller) if !want.install => out.push(uninstaller()),
-            _ => out.push(want.spec.clone().resource(want.install, false)),
+            _ => {
+                let args = args.get(&key).cloned().unwrap_or_default();
+                out.push(want.spec.clone().resource(want.install, false, args));
+            }
         }
         listed.insert(key, want);
     }
@@ -380,7 +441,7 @@ mod tests {
     #[test]
     fn removes_only_installed_packages_that_left_the_config() {
         let packages = Packages {
-            winget: [("git.git".to_string(), true)].into(),
+            winget: [("git.git".to_string(), WingetApp::Enabled(true))].into(),
             scoop: Some(Scoop {
                 enable: true,
                 apps: [("extras/vlc".to_string(), true)].into(),

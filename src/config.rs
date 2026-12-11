@@ -407,7 +407,7 @@ pub fn json_schema_with(modules: &BTreeMap<String, crate::programs::module::Load
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::packages::Bucket;
+    use crate::packages::{Bucket, WingetApp, WingetOptions};
     use crate::settings::explorer::LaunchTo;
 
     #[test]
@@ -418,6 +418,9 @@ packages:
   winget:
     Git.Git: true
     Valve.Steam: false
+    Blizzard.BattleNet:
+      enable: true
+      args: [--location, 'D:\Games\Battle.net']
   msstore:
     9PFXXSHC64H3: true
   scoop:
@@ -442,8 +445,15 @@ registry:
         .unwrap();
 
         let packages = &cfg.packages;
-        assert!(packages.winget["Git.Git"]);
-        assert!(!packages.winget["Valve.Steam"]);
+        assert_eq!(packages.winget["Git.Git"], WingetApp::Enabled(true));
+        assert!(!packages.winget["Valve.Steam"].enable());
+        assert_eq!(
+            packages.winget["Blizzard.BattleNet"],
+            WingetApp::Options(WingetOptions {
+                enable: true,
+                args: vec!["--location".into(), r"D:\Games\Battle.net".into()],
+            })
+        );
         assert!(packages.msstore["9PFXXSHC64H3"]);
         let scoop = packages.scoop.as_ref().unwrap();
         assert!(scoop.enable);
@@ -468,6 +478,11 @@ registry:
         // Packages are grouped by package manager.
         assert!(Config::parse("packages:\n  Git.Git: true\n").is_err());
         assert!(Config::parse("packages:\n  winget:\n    Git.Git: yes please\n").is_err());
+        assert!(
+            Config::parse("packages:\n  winget:\n    Git.Git: { enable: true, arg: x }\n").is_err()
+        );
+        // The object form needs `enable`.
+        assert!(Config::parse("packages:\n  winget:\n    Git.Git: { args: [-e] }\n").is_err());
     }
 
     #[test]

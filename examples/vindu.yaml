@@ -12,6 +12,9 @@
 packages:
   winget:
     Microsoft.VisualStudioCode: true
+    Blizzard.BattleNet:
+      enable: true
+      args: [--location, 'D:\Games\Battle.net'] # extra arguments for winget install; one vindu always passes (--silent, --source...) is replaced
   msstore:
     9PFXXSHC64H3: true # Raycast, from the Microsoft Store
   scoop:

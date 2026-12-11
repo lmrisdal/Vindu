@@ -91,10 +91,24 @@ so packages installed before the move stay installed if you then drop them.
 Apps from the [winget](https://learn.microsoft.com/windows/package-manager/winget/) repository,
 keyed by package id. Find ids with `winget search <name>`; use the value in the **Id** column.
 
-- **Type:** map of package id → `true` or `false`
+- **Type:** map of package id → `true`, `false`, or an object with `enable` and `args`
 
 Vindu checks all winget and Store packages with one `winget export`, and installs or uninstalls
-with `winget install` and `winget uninstall`.
+with `winget install` and `winget uninstall`. It always passes `--exact --silent --source winget
+--accept-package-agreements --accept-source-agreements --disable-interactivity`.
+
+For an app that needs more, give `enable` and a list of extra `args` for `winget install`. An
+argument from the list above that you give yourself replaces vindu's, and `--interactive` replaces
+`--silent`. A program that installs the same package (such as `programs.git` with `Git.Git`) uses
+these arguments too.
+
+```yaml
+packages:
+  winget:
+    Blizzard.BattleNet:
+      enable: true
+      args: [--location, 'D:\Games\Battle.net']
+```
 
 ### `msstore`
 

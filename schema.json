@@ -1662,12 +1662,11 @@
           ]
         },
         "winget": {
-          "description": "Apps from the winget repository, keyed by winget package id (e.g.\n`Git.Git`). `true` installs the app, `false` uninstalls it.",
+          "description": "Apps from the winget repository, keyed by winget package id (e.g.\n`Git.Git`). `true` installs the app, `false` uninstalls it; an object\nwith `enable` also takes extra arguments for `winget install`.",
           "type": "object",
           "additionalProperties": {
-            "type": "boolean"
-          },
-          "default": {}
+            "$ref": "#/$defs/WingetApp"
+          }
         }
       },
       "additionalProperties": false
@@ -3400,6 +3399,46 @@
             "string",
             "null"
           ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "enable"
+      ]
+    },
+    "WingetApp": {
+      "description": "An app from the winget repository.",
+      "anyOf": [
+        {
+          "description": "`true` to install the app, `false` to uninstall it.",
+          "type": "boolean"
+        },
+        {
+          "description": "Whether to install the app, and how.",
+          "$ref": "#/$defs/WingetOptions"
+        }
+      ]
+    },
+    "WingetOptions": {
+      "type": "object",
+      "properties": {
+        "args": {
+          "description": "Extra arguments for `winget install`, after the ones vindu always\npasses (`--exact --silent --source winget --accept-package-agreements\n--accept-source-agreements --disable-interactivity`). Giving one of\nthose yourself replaces it, and `--interactive` replaces `--silent`.\nOnly used when installing.",
+          "type": "array",
+          "default": [],
+          "examples": [
+            [
+              "--location",
+              "D:\\Games\\Battle.net"
+            ]
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "enable": {
+          "description": "`true` installs the app, `false` uninstalls it.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false,

@@ -117,12 +117,52 @@ pub struct Package {
     pub install: bool,
     /// Uninstalled because it left the config.
     pub dropped: bool,
+    /// Extra arguments for `winget install`.
+    pub args: Vec<String>,
 }
 
 impl Package {
     /// Its key in the state file, e.g. `winget:Git.Git`.
     pub fn key(&self) -> String {
         format!("{}:{}", self.source.name(), self.id)
+    }
+
+    /// The arguments for winget: the defaults, minus any that the extra
+    /// `args` (install only) give themselves, then the extra `args`.
+    fn command_args(&self) -> Vec<String> {
+        let extra: &[String] = if self.install { &self.args } else { &[] };
+        let given = |names: &[&str]| {
+            extra
+                .iter()
+                .any(|a| names.iter().any(|n| a.eq_ignore_ascii_case(n)))
+        };
+        let verb = if self.install { "install" } else { "uninstall" };
+        let mut out: Vec<String> = vec![verb.into(), "--id".into(), self.id.clone()];
+        let defaults: [(&[&str], &[&str]); 6] = [
+            (&["--exact", "-e"], &["--exact"]),
+            (&["--silent", "-h", "--interactive", "-i"], &["--silent"]),
+            (&["--source", "-s"], &["--source", self.source.name()]),
+            (
+                &["--accept-package-agreements"],
+                if self.install {
+                    &["--accept-package-agreements"]
+                } else {
+                    &[]
+                },
+            ),
+            (
+                &["--accept-source-agreements"],
+                &["--accept-source-agreements"],
+            ),
+            (&["--disable-interactivity"], &["--disable-interactivity"]),
+        ];
+        for (names, args) in defaults {
+            if !given(names) {
+                out.extend(args.iter().map(|a| a.to_string()));
+            }
+        }
+        out.extend(extra.iter().cloned());
+        out
     }
 }
 
@@ -147,14 +187,10 @@ impl Resource for Package {
 
     fn apply(&self, _ctx: &mut Context) -> Result<()> {
         let verb = if self.install { "install" } else { "uninstall" };
-        let mut cmd = Command::new("winget");
-        cmd.args([verb, "--id", &self.id, "--exact", "--silent"])
-            .args(["--source", self.source.name()]);
-        if self.install {
-            cmd.arg("--accept-package-agreements");
-        }
-        cmd.args(["--accept-source-agreements", "--disable-interactivity"]);
-        let output = cmd.output().context("could not run winget")?;
+        let output = Command::new("winget")
+            .args(self.command_args())
+            .output()
+            .context("could not run winget")?;
         if !output.status.success() {
             let stdout = String::from_utf8_lossy(&output.stdout);
             let last = stdout
@@ -182,6 +218,41 @@ impl Resource for Package {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn package(install: bool, args: &[&str]) -> Package {
+        Package {
+            id: "Blizzard.BattleNet".into(),
+            source: Source::Winget,
+            install,
+            dropped: false,
+            args: args.iter().map(|a| a.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn extra_args_replace_the_defaults_they_give() {
+        assert_eq!(
+            package(true, &[]).command_args().join(" "),
+            "install --id Blizzard.BattleNet --exact --silent --source winget \
+             --accept-package-agreements --accept-source-agreements --disable-interactivity"
+        );
+        assert_eq!(
+            package(true, &["--interactive", "--location", "D:\\Games"])
+                .command_args()
+                .join(" "),
+            "install --id Blizzard.BattleNet --exact --source winget \
+             --accept-package-agreements --accept-source-agreements --disable-interactivity \
+             --interactive --location D:\\Games"
+        );
+        // Uninstalling ignores them.
+        assert_eq!(
+            package(false, &["--location", "D:\\Games"])
+                .command_args()
+                .join(" "),
+            "uninstall --id Blizzard.BattleNet --exact --silent --source winget \
+             --accept-source-agreements --disable-interactivity"
+        );
+    }
 
     #[test]
     fn parses_export() {
