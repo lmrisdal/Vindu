@@ -19,9 +19,6 @@ pub struct Taskbar {
     pub search: Option<SearchBox>,
     /// Show the Task view button.
     pub show_task_view: Option<bool>,
-    /// Show the Widgets button. Some Windows builds block other programs from
-    /// changing this value; if apply fails, change it in Settings once.
-    pub show_widgets: Option<bool>,
     /// Show the Copilot button. Only Windows builds that still have the
     /// Copilot taskbar button (23H2) use this.
     pub show_copilot: Option<bool>,
@@ -139,7 +136,6 @@ pub fn resources(taskbar: &Taskbar, out: &mut Resources) -> Result<()> {
     }
     let flags = [
         (taskbar.show_task_view, ADVANCED, "ShowTaskViewButton"),
-        (taskbar.show_widgets, ADVANCED, "TaskbarDa"),
         (taskbar.show_copilot, ADVANCED, "ShowCopilotButton"),
         (taskbar.show_on_all_displays, ADVANCED, "MMTaskbarEnabled"),
         (
@@ -275,7 +271,6 @@ mod tests {
     alignment: left
     search: iconAndLabel
     showTaskView: false
-    showWidgets: false
     showCopilot: false
     combineButtons: whenFull
     combineButtonsOtherTaskbars: never
@@ -300,7 +295,7 @@ mod tests {
         assert_eq!(taskbar.show_apps_on, Some(ShowAppsOn::WhereOpen));
         let mut out = Vec::new();
         resources(&taskbar, &mut out).unwrap();
-        assert_eq!(out.len(), 18);
+        assert_eq!(out.len(), 17);
 
         assert!(Config::parse("settings:\n  taskbar:\n    alignment: right\n").is_err());
         assert!(Config::parse("settings:\n  taskbar:\n    search: bar\n").is_err());

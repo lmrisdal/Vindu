@@ -111,7 +111,6 @@ settings:
     alignment: center # left or center; default: center
     search: box # hidden, icon, iconAndLabel or box; default: box
     showTaskView: true # default: true
-    showWidgets: true # default: true
     showCopilot: true # only on builds with the button; default: true
     combineButtons: always # always, whenFull or never; default: always
     combineButtonsOtherTaskbars: always # same choices; default: always

@@ -3135,13 +3135,6 @@
             "boolean",
             "null"
           ]
-        },
-        "showWidgets": {
-          "description": "Show the Widgets button. Some Windows builds block other programs from\nchanging this value; if apply fails, change it in Settings once.",
-          "type": [
-            "boolean",
-            "null"
-          ]
         }
       },
       "additionalProperties": false
