@@ -79,8 +79,7 @@ pub fn resources(
     settings.resources("programs.git", &GitFile::Windows, out)
 }
 
-/// Global git settings without a package, for `~/.gitconfig` inside a WSL
-/// distro.
+/// Global git settings, in the distro's `~/.gitconfig`.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct GitSettings {

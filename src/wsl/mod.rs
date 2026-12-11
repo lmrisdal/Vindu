@@ -75,11 +75,9 @@ pub struct DistroOptions {
     /// Needs a Debian-based distro (Debian, Ubuntu, Kali, ...).
     #[serde(default)]
     pub apt: BTreeMap<String, Install>,
-    /// Docker Engine (`true`), from the distro's own packages (`docker.io`,
-    /// `docker-buildx` and Compose), with `user` added to the `docker` group
-    /// so it runs without sudo. Needs systemd. VS Code Dev Containers uses
-    /// it from WSL, so Docker Desktop isn't needed. Uninstalling (`false`) is
-    /// not supported.
+    /// `true` installs Docker (with Compose and Buildx) from the distro's
+    /// own packages and lets `user` run it without sudo. Needs
+    /// `enableSystemd: true`. Uninstalling (`false`) is not supported.
     pub docker: Option<bool>,
     /// Global git settings for `user`, in the distro's `~/.gitconfig`.
     pub git: Option<GitSettings>,
@@ -516,7 +514,11 @@ mod tests {
     fn rejects_bad_dev_options() {
         let bad = [
             ("docker: false", "not supported"),
-            ("{ docker: true, enableSystemd: false }", "needs systemd"),
+            (
+                "{ docker: true, enableSystemd: false }",
+                "enableSystemd: true",
+            ),
+            ("docker: true", "enableSystemd: true"),
             (
                 "{ repos: { src/vindu: https://x/y.git } }",
                 "must start with",
@@ -539,14 +541,14 @@ mod tests {
     #[test]
     fn dev_options_become_resources() {
         let config = Config::parse(
-            "wsl:\n  distros:\n    Debian:\n      docker: true\n      git: { userEmail: a@b.c }\n      repos: { ~/x: https://x/x.git }\n",
+            "wsl:\n  distros:\n    Debian:\n      enableSystemd: true\n      docker: true\n      git: { userEmail: a@b.c }\n      repos: { ~/x: https://x/x.git }\n",
         )
         .unwrap();
         let mut out = Vec::new();
         resources(&config.wsl.unwrap(), &mut out).unwrap();
         let labels: Vec<String> = out.iter().map(|r| r.label()).collect();
         assert_eq!(
-            labels[2..],
+            labels[3..],
             [
                 "wsl distro Debian docker",
                 "wsl distro Debian docker group",

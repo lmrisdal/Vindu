@@ -455,7 +455,7 @@
           }
         },
         "docker": {
-          "description": "Docker Engine (`true`), from the distro's own packages (`docker.io`,\n`docker-buildx` and Compose), with `user` added to the `docker` group\nso it runs without sudo. Needs systemd. VS Code Dev Containers uses\nit from WSL, so Docker Desktop isn't needed. Uninstalling (`false`) is\nnot supported.",
+          "description": "`true` installs Docker (with Compose and Buildx) from the distro's\nown packages and lets `user` run it without sudo. Needs\n`enableSystemd: true`. Uninstalling (`false`) is not supported.",
           "type": [
             "boolean",
             "null"
@@ -982,7 +982,7 @@
       ]
     },
     "GitSettings": {
-      "description": "Global git settings without a package, for `~/.gitconfig` inside a WSL\ndistro.",
+      "description": "Global git settings, in the distro's `~/.gitconfig`.",
       "type": "object",
       "properties": {
         "defaultBranch": {

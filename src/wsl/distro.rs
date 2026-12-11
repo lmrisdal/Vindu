@@ -61,8 +61,8 @@ pub fn resources(distro: &str, o: &DistroOptions, out: &mut Vec<Box<dyn Resource
 
     match o.docker {
         Some(true) => {
-            if o.enable_systemd == Some(false) {
-                bail!("docker needs systemd; remove `enableSystemd: false`");
+            if o.enable_systemd != Some(true) {
+                bail!("docker needs `enableSystemd: true`");
             }
             out.push(Box::new(DockerEngine {
                 distro: distro.into(),

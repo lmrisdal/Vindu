@@ -393,7 +393,7 @@ wsl:
   distros: # names as `wsl --list --online` shows them; `true` or options
     Ubuntu-26.04:
       user: me # created if missing (no password yet), made the default user
-      enableSystemd: true # /etc/wsl.conf; takes effect after the distro restarts; already on in current Ubuntu and Debian images
+      enableSystemd: true # run systemd, which background services such as Docker need; takes effect after the distro restarts
       enableInterop: true # run Windows programs from Linux; default: true
       enableWindowsPath: true # add the Windows PATH to $PATH; default: true
       enableAutomount: true # mount Windows drives under /mnt; default: true
@@ -404,7 +404,7 @@ wsl:
       apt: # Debian-based distros only
         git: true
         build-essential: true
-      docker: true # Docker Engine from the distro's packages, `user` in the docker group; needs systemd; no Docker Desktop
+      docker: true # install Docker and let `user` run it without sudo; needs enableSystemd: true
       git: # the distro's ~/.gitconfig, same options as programs.git
         userName: Your Name
         userEmail: you@example.com

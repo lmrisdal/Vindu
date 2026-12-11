@@ -82,6 +82,7 @@ wsl:
   distros:
     Ubuntu-26.04:
       user: me
+      enableSystemd: true
       docker: true
       git:
         userName: Your Name
@@ -93,9 +94,9 @@ wsl:
     enableSparseVhd: true # new distros only: the disk shrinks when images are deleted
 ```
 
-- **`docker`** installs Docker Engine from the distro's own packages (`docker.io`,
-  `docker-buildx` and Compose), not Docker Desktop. It needs systemd, which current Ubuntu and
-  Debian images run by default. The `docker` group takes effect once the distro restarts.
+- **`docker`** installs Docker, with Compose and Buildx, from the distro's own packages, and lets
+  your user run it without `sudo`. It needs `enableSystemd: true`. After the first install, restart the
+  distro (`wsl --terminate <distro>`) before using `docker` without `sudo`.
 - **`git`** takes the same settings as [`programs.git`](/Vindu/reference/programs/git/), but
   writes them to the distro's `~/.gitconfig`.
 - **`repos`** clones each repository whose folder is missing. Once it's there, Vindu leaves it
