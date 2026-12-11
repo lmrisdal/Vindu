@@ -16,6 +16,12 @@ zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2
 
 [target."cfg(windows)".dependencies]
 windows-link = "0.101.0"
+# WinRT PackageManager, for app packages (`packages.appx`).
+windows = { version = "0.101.0", features = [
+    "ApplicationModel",
+    "Foundation_Collections",
+    "Management_Deployment",
+]}
 windows-registry = "0.101.0"
 windows-sys = { version = "0.101.0", features = [
     "Win32_Foundation",

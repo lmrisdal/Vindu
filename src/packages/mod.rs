@@ -1,7 +1,8 @@
 //! `packages` section: apps from winget, the Microsoft Store, scoop and
-//! GitHub releases, one map per package manager, keyed by that manager's
-//! own id.
+//! GitHub releases, and app packages to remove, one map per package
+//! manager, keyed by that manager's own id.
 
+pub mod appx;
 pub mod github;
 pub mod scoop;
 pub mod winget;
@@ -40,6 +41,17 @@ pub struct Packages {
     /// supported.
     #[serde(default)]
     pub github: BTreeMap<String, GithubApp>,
+
+    /// App packages (Appx/MSIX), such as the apps that come with Windows or
+    /// with the PC, keyed by package name (e.g. `Microsoft.BingNews`; see
+    /// `Get-AppxPackage`). Names match exactly, in any case. `false` removes
+    /// the app for every user, and its provisioned copy so it doesn't come
+    /// back for new users or after feature updates; needs admin. `true`
+    /// only checks that the app is installed: vindu can't install app
+    /// packages, so install a missing one from the Store with `msstore`.
+    /// Dropping an entry leaves the app as it is.
+    #[serde(default)]
+    pub appx: BTreeMap<String, bool>,
 }
 
 /// An app from the winget repository.
@@ -337,6 +349,12 @@ pub fn resources(
         }));
     }
     add_wanted(rest, &args, &mut listed, out)?;
+    for (name, &install) in &packages.appx {
+        out.push(Box::new(appx::App {
+            name: name.clone(),
+            install,
+        }));
+    }
 
     for key in installed {
         if listed.contains_key(&key.to_lowercase()) {
@@ -458,6 +476,10 @@ mod tests {
         ]
         .map(String::from)
         .into();
+        let packages = Packages {
+            appx: [("Microsoft.BingNews".to_string(), false)].into(),
+            ..packages
+        };
         let mut out = Vec::new();
         resources(&packages, wanted(&packages).unwrap(), &installed, &mut out).unwrap();
         let labels: Vec<String> = out.iter().map(|r| r.label()).collect();
@@ -467,6 +489,7 @@ mod tests {
                 "package scoop:scoop",
                 "package winget:git.git",
                 "package scoop:extras/vlc",
+                "package appx:Microsoft.BingNews",
                 "package msstore:9PFXXSHC64H3",
                 "package scoop:ripgrep",
                 "package winget:Valve.Steam",

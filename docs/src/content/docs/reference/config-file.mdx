@@ -44,7 +44,8 @@ imports:
 ## `packages`
 
 Apps to install, one map per package manager, each keyed by that manager's own id. In every map,
-`true` installs the app and `false` uninstalls it.
+`true` installs the app and `false` uninstalls it. [`appx`](#appx) removes apps that came with
+Windows or the PC.
 
 ```yaml
 packages:
@@ -61,6 +62,8 @@ packages:
       extras/vlc: true
   github:
     junegunn/fzf: true
+  appx:
+    Microsoft.BingNews: false # remove
 ```
 
 Vindu doesn't upgrade packages, except apps from [`github`](#github), which it keeps at the
@@ -264,6 +267,40 @@ says what it is: check the file, then copy the hash in.
 file. If they differ, the app isn't installed.
 
 - **Type:** string
+
+### `appx`
+
+App packages (Appx/MSIX), such as the apps that come with Windows (News, Solitaire, Clipchamp)
+or with the PC (manufacturer apps), keyed by package name. Find names with `Get-AppxPackage` in
+PowerShell; use the **Name** column, e.g. `Microsoft.BingNews`. Names match exactly, in any case.
+
+- **Type:** map of package name → `true` or `false`
+
+`false` removes the app for every user, and its provisioned copy, which would otherwise install it
+again for new users and after Windows feature updates. This needs Vindu to run as administrator.
+Packages Windows won't remove (system and framework packages) are an error in `plan`.
+
+```
+  - package appx:Microsoft.BingNews: remove for every user
+```
+
+`true` only checks that the app is installed: Vindu can't install app packages. If one is
+missing, `plan` shows an error; install it from the Store with [`msstore`](#msstore).
+
+Removing an entry from the config leaves the app as it is. Without administrator rights, `plan`
+can only see the current user's apps, so an app removed for you but still installed for another
+user or provisioned shows as already done.
+
+[`examples/debloat.yaml`](https://github.com/lmrisdal/vindu/blob/main/examples/debloat.yaml) lists
+apps that are safe to remove, from the [Win11Debloat](https://github.com/Raphire/Win11Debloat)
+project. Copy it next to your config, delete the lines for apps you want to keep, and import it:
+
+```yaml
+imports:
+  - debloat.yaml
+```
+
+Edge and OneDrive aren't app packages: remove them with `winget` (`Microsoft.OneDrive: false`).
 
 ## `programs`
 

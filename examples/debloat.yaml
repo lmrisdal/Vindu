@@ -1,0 +1,74 @@
+# App packages that are safe to remove, from the "safe" list of Win11Debloat
+# (https://github.com/Raphire/Win11Debloat, MIT license). Copy this file next
+# to your config, delete the lines for apps you want to keep, and import it:
+#
+#   imports:
+#     - debloat.yaml
+#
+# Removing needs vindu to run as administrator. Each app is removed for every
+# user, along with its provisioned copy, so it doesn't come back for new users
+# or after feature updates.
+
+packages:
+  appx:
+    # Microsoft
+    Clipchamp.Clipchamp: false # video editor
+    Microsoft.3DBuilder: false
+    Microsoft.549981C3F5F10: false # Cortana
+    Microsoft.BingFinance: false
+    Microsoft.BingFoodAndDrink: false
+    Microsoft.BingHealthAndFitness: false
+    Microsoft.BingNews: false
+    Microsoft.BingSports: false
+    Microsoft.BingTranslator: false
+    Microsoft.BingTravel: false
+    Microsoft.BingWeather: false
+    Microsoft.Getstarted: false # Tips
+    Microsoft.Messaging: false
+    Microsoft.Microsoft3DViewer: false
+    Microsoft.MicrosoftJournal: false
+    Microsoft.MicrosoftOfficeHub: false # Microsoft 365 (Office) hub
+    Microsoft.MicrosoftPowerBIForWindows: false
+    Microsoft.MicrosoftSolitaireCollection: false
+    Microsoft.MicrosoftStickyNotes: false
+    Microsoft.MixedReality.Portal: false
+    Microsoft.NetworkSpeedTest: false
+    Microsoft.Office.OneNote: false # OneNote for Windows 10
+    Microsoft.Office.Sway: false
+    Microsoft.OneConnect: false # Mobile Plans
+    Microsoft.PCManager: false
+    Microsoft.MicrosoftPCManager: false
+    Microsoft.People: false
+    Microsoft.PowerAutomateDesktop: false
+    Microsoft.Print3D: false
+    Microsoft.SkypeApp: false
+    Microsoft.Todos: false # Microsoft To Do
+    Microsoft.Windows.AIHub: false # AI Hub
+    Microsoft.Windows.DevHome: false
+    Microsoft.WindowsAlarms: false # Clock
+    Microsoft.windowscommunicationsapps: false # Mail and Calendar
+    Microsoft.WindowsFeedbackHub: false
+    Microsoft.WindowsMaps: false
+    Microsoft.WindowsSoundRecorder: false
+    Microsoft.XboxApp: false # old Xbox Console Companion
+    Microsoft.ZuneVideo: false # Movies & TV
+    MicrosoftCorporationII.MicrosoftFamily: false
+    MicrosoftCorporationII.QuickAssist: false
+    MicrosoftTeams: false # Teams (personal), older
+    MSTeams: false # Teams
+    # Others, installed by Windows or the PC maker
+    4DF9E0F8.Netflix: false
+    AdobeSystemsIncorporated.AdobePhotoshopExpress: false
+    Amazon.com.Amazon: false
+    AmazonVideo.PrimeVideo: false
+    BytedancePte.Ltd.TikTok: false
+    Disney.37853FC22B2CE: false # Disney+
+    FACEBOOK.FACEBOOK: false
+    Facebook.Instagram: false
+    flaregamesGmbH.RoyalRevolt: false
+    HULULLC.HULUPLUS: false
+    king.com.BubbleWitch3Saga: false
+    king.com.CandyCrushSaga: false
+    king.com.CandyCrushSodaSaga: false
+    Sidia.LiveWallpaper: false
+    SpotifyAB.SpotifyMusic: false

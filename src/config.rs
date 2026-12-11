@@ -28,7 +28,8 @@ pub struct Config {
     pub imports: Vec<String>,
 
     /// Apps to install, one map per package manager: `winget`, `msstore`
-    /// (the Microsoft Store, through winget) and `scoop`.
+    /// (the Microsoft Store, through winget), `scoop` and `github`; and
+    /// `appx`, app packages to remove.
     #[serde(default)]
     pub packages: crate::packages::Packages,
 

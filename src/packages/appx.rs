@@ -1,0 +1,298 @@
+//! `packages.appx`: app packages (Appx/MSIX), such as the apps that come
+//! with Windows or with the PC. Checked and removed through the WinRT
+//! `PackageManager`, for every user, along with the provisioned copy that
+//! would install the app again for new users and after feature updates.
+
+use std::collections::HashMap;
+
+use anyhow::{Context as _, Result, bail};
+use windows::ApplicationModel::{Package, PackageSignatureKind};
+use windows::Management::Deployment::{PackageManager, RemovalOptions};
+use windows::core::HSTRING;
+
+use crate::resource::{Context, Resource, Status};
+
+/// One installed or provisioned package.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Installed {
+    pub full_name: String,
+    pub family_name: String,
+    /// A framework or system package, which Windows won't remove.
+    pub system: bool,
+}
+
+/// The app packages on this PC, by lowercased package name.
+#[derive(Default)]
+pub struct Inventory {
+    /// Installed for any user, or for the current user when `all_users` is
+    /// false.
+    installed: HashMap<String, Vec<Installed>>,
+    /// Provisioned for new users. Empty when `all_users` is false.
+    provisioned: HashMap<String, Vec<Installed>>,
+    /// Whether other users and provisioned packages could be listed, which
+    /// needs administrator rights.
+    pub all_users: bool,
+}
+
+impl Inventory {
+    /// Lists every user's packages and the provisioned ones, or only the
+    /// current user's without administrator rights.
+    pub fn load() -> Result<Self> {
+        let manager = PackageManager::new().context("could not start the package manager")?;
+        let mut inventory = Inventory::default();
+        // Listing other users' packages is refused without admin rights.
+        match manager.FindPackages() {
+            Ok(packages) => {
+                inventory.all_users = true;
+                for package in packages {
+                    inventory.add_installed(&package)?;
+                }
+                for package in manager
+                    .FindProvisionedPackages()
+                    .context("could not list provisioned app packages")?
+                {
+                    if let Some((name, found)) = describe(&package)? {
+                        inventory.provisioned.entry(name).or_default().push(found);
+                    }
+                }
+            }
+            Err(_) => {
+                let packages = manager
+                    .FindPackagesByUserSecurityId(&HSTRING::new())
+                    .context("could not list app packages")?;
+                for package in packages {
+                    inventory.add_installed(&package)?;
+                }
+            }
+        }
+        Ok(inventory)
+    }
+
+    fn add_installed(&mut self, package: &Package) -> Result<()> {
+        if let Some((name, found)) = describe(package)? {
+            self.installed.entry(name).or_default().push(found);
+        }
+        Ok(())
+    }
+
+    /// The installed packages with this name (any case).
+    pub fn installed(&self, name: &str) -> &[Installed] {
+        self.installed
+            .get(&name.to_lowercase())
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// The provisioned packages with this name (any case).
+    pub fn provisioned(&self, name: &str) -> &[Installed] {
+        self.provisioned
+            .get(&name.to_lowercase())
+            .map_or(&[], Vec::as_slice)
+    }
+}
+
+/// A package's lowercased name and details, or `None` for a resource
+/// package (languages, scales), which goes with its main package.
+fn describe(package: &Package) -> Result<Option<(String, Installed)>> {
+    if package.IsResourcePackage().unwrap_or(false) {
+        return Ok(None);
+    }
+    let id = package.Id()?;
+    let system = package.IsFramework().unwrap_or(false)
+        || package.SignatureKind().ok() == Some(PackageSignatureKind::System);
+    Ok(Some((
+        id.Name()?.to_string_lossy().to_lowercase(),
+        Installed {
+            full_name: id.FullName()?.to_string_lossy(),
+            family_name: id.FamilyName()?.to_string_lossy(),
+            system,
+        },
+    )))
+}
+
+/// An app package that should be installed (`true`: only checked, since
+/// vindu can't install it again) or removed for every user (`false`).
+pub struct App {
+    /// The package name, e.g. `Microsoft.BingNews`.
+    pub name: String,
+    pub install: bool,
+}
+
+impl App {
+    /// Fails for packages Windows won't remove.
+    fn removable<'a>(&self, found: &'a [Installed]) -> Result<&'a [Installed]> {
+        if found.iter().any(|p| p.system) {
+            bail!(
+                "{} is a system or framework package, which Windows won't remove",
+                self.name
+            );
+        }
+        Ok(found)
+    }
+}
+
+impl Resource for App {
+    fn label(&self) -> String {
+        format!("package appx:{}", self.name)
+    }
+
+    fn check(&self, ctx: &mut Context) -> Result<Status> {
+        let inventory = ctx.appx()?;
+        let installed = inventory.installed(&self.name);
+        let provisioned = inventory.provisioned(&self.name);
+        if self.install {
+            if installed.is_empty() {
+                bail!(
+                    "{} is not installed, and vindu can't install app packages; \
+                     install it from the Store (`packages.msstore`)",
+                    self.name
+                );
+            }
+            return Ok(Status::Ok);
+        }
+        self.removable(installed)?;
+        self.removable(provisioned)?;
+        Ok(match (installed.is_empty(), provisioned.is_empty()) {
+            (true, true) => Status::Ok,
+            (false, _) => Status::Remove {
+                what: "remove for every user".into(),
+            },
+            (true, false) => Status::Remove {
+                what: "remove the provisioned copy".into(),
+            },
+        })
+    }
+
+    fn apply(&self, ctx: &mut Context) -> Result<()> {
+        let inventory = ctx.appx()?;
+        let installed = self.removable(inventory.installed(&self.name))?.to_vec();
+        let provisioned = self.removable(inventory.provisioned(&self.name))?.to_vec();
+        let manager = PackageManager::new().context("could not start the package manager")?;
+        for package in &installed {
+            manager
+                .RemovePackageWithOptionsAsync(
+                    &HSTRING::from(&package.full_name),
+                    RemovalOptions::RemoveForAllUsers,
+                )?
+                .join()
+                .with_context(|| format!("could not remove {}", package.full_name))?;
+        }
+        let mut families: Vec<&str> = installed
+            .iter()
+            .chain(&provisioned)
+            .map(|p| p.family_name.as_str())
+            .collect();
+        families.sort_unstable();
+        families.dedup();
+        for family in families {
+            manager
+                .DeprovisionPackageForAllUsersAsync(&HSTRING::from(family))?
+                .join()
+                .with_context(|| format!("could not deprovision {family}"))?;
+        }
+        ctx.reset_appx();
+        Ok(())
+    }
+
+    fn needs_admin(&self) -> bool {
+        !self.install
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn package(name: &str, system: bool) -> Installed {
+        Installed {
+            full_name: format!("{name}_1.0.0.0_x64__8wekyb3d8bbwe"),
+            family_name: format!("{name}_8wekyb3d8bbwe"),
+            system,
+        }
+    }
+
+    fn inventory() -> Inventory {
+        let mut inventory = Inventory {
+            all_users: true,
+            ..Default::default()
+        };
+        for (name, system) in [
+            ("Microsoft.BingNews", false),
+            ("Microsoft.WindowsCalculator", false),
+            ("Microsoft.VCLibs.140.00", true),
+        ] {
+            inventory
+                .installed
+                .insert(name.to_lowercase(), vec![package(name, system)]);
+        }
+        inventory.provisioned.insert(
+            "clipchamp.clipchamp".into(),
+            vec![package("Clipchamp.Clipchamp", false)],
+        );
+        inventory
+    }
+
+    fn check(name: &str, install: bool) -> Result<Status> {
+        let mut ctx = Context::default();
+        ctx.set_appx(inventory());
+        App {
+            name: name.into(),
+            install,
+        }
+        .check(&mut ctx)
+    }
+
+    #[test]
+    fn matches_names_exactly_in_any_case() {
+        let inventory = inventory();
+        assert_eq!(inventory.installed("microsoft.bingnews").len(), 1);
+        assert!(inventory.installed("BingNews").is_empty());
+        assert!(inventory.installed("Microsoft.Bing").is_empty());
+    }
+
+    #[test]
+    fn removes_installed_and_provisioned_packages() {
+        assert!(matches!(
+            check("Microsoft.BingNews", false).unwrap(),
+            Status::Remove { what } if what == "remove for every user"
+        ));
+        assert!(matches!(
+            check("Clipchamp.Clipchamp", false).unwrap(),
+            Status::Remove { what } if what == "remove the provisioned copy"
+        ));
+        assert!(matches!(
+            check("Microsoft.ZuneVideo", false).unwrap(),
+            Status::Ok
+        ));
+    }
+
+    #[test]
+    fn keeping_only_checks() {
+        assert!(matches!(
+            check("Microsoft.WindowsCalculator", true).unwrap(),
+            Status::Ok
+        ));
+        let err = check("Microsoft.ZuneVideo", true)
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(err.contains("install it from the Store"), "{err}");
+    }
+
+    #[test]
+    fn refuses_system_packages() {
+        let err = check("Microsoft.VCLibs.140.00", false)
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(err.contains("won't remove"), "{err}");
+    }
+
+    #[test]
+    fn lists_this_users_packages() {
+        // Reading only. Every Windows install has the Store's runtime
+        // libraries, as a framework package.
+        let inventory = Inventory::load().unwrap();
+        let total: usize = inventory.installed.values().map(Vec::len).sum();
+        assert!(total > 0);
+    }
+}

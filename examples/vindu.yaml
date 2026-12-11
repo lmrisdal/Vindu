@@ -32,6 +32,9 @@ packages:
       asset: "*x86_64-pc-windows-msvc.zip"
       version: v10.2.0 # a release tag; default: the latest release
       sha256: 92ac9e6b0a0c6ecdab638ffe210dc786403fff4c66373604cf70df27be45e4fe # only with version; leave empty ("") and plan says what it is
+  appx: # app packages (Appx/MSIX) by name, as Get-AppxPackage shows it; see debloat.yaml
+    Microsoft.BingNews: false # removes it for every user and its provisioned copy; needs admin
+    Microsoft.WindowsCalculator: true # only checks it's installed; vindu can't install app packages
 
 # Apps that vindu installs and configures. enable: true installs the program
 # and manages its settings; false uninstalls it. Dropping a program that vindu

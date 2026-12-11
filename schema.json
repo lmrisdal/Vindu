@@ -19,7 +19,7 @@
       }
     },
     "packages": {
-      "description": "Apps to install, one map per package manager: `winget`, `msstore`\n(the Microsoft Store, through winget) and `scoop`.",
+      "description": "Apps to install, one map per package manager: `winget`, `msstore`\n(the Microsoft Store, through winget), `scoop` and `github`; and\n`appx`, app packages to remove.",
       "$ref": "#/$defs/Packages"
     },
     "programs": {
@@ -1693,6 +1693,14 @@
     "Packages": {
       "type": "object",
       "properties": {
+        "appx": {
+          "description": "App packages (Appx/MSIX), such as the apps that come with Windows or\nwith the PC, keyed by package name (e.g. `Microsoft.BingNews`; see\n`Get-AppxPackage`). Names match exactly, in any case. `false` removes\nthe app for every user, and its provisioned copy so it doesn't come\nback for new users or after feature updates; needs admin. `true`\nonly checks that the app is installed: vindu can't install app\npackages, so install a missing one from the Store with `msstore`.\nDropping an entry leaves the app as it is.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "default": {}
+        },
         "github": {
           "description": "Portable apps from GitHub releases, keyed by `owner/repo`, installed\nfor the current user in `%LOCALAPPDATA%\\vindu\\apps\\<repo>` and added\nto the user PATH. `true` installs the latest release and keeps it up\nto date, `false` uninstalls the app. The release file must be a\nsingle `.exe` (saved as `<repo>.exe`) or a `.zip`; installers are not\nsupported.",
           "type": "object",

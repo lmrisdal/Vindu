@@ -113,6 +113,7 @@ impl Eq for Effect {}
 #[derive(Default)]
 pub struct Context {
     winget: Option<Inventory>,
+    appx: Option<crate::packages::appx::Inventory>,
     /// State shared by the WSL resources.
     pub wsl: crate::wsl::State,
     /// `apply --restart-wsl`: distros may be restarted during the run.
@@ -126,6 +127,24 @@ impl Context {
             self.winget = Some(Inventory::load()?);
         }
         Ok(self.winget.as_ref().unwrap())
+    }
+
+    /// Installed and provisioned app packages, loaded on first use.
+    pub fn appx(&mut self) -> Result<&crate::packages::appx::Inventory> {
+        if self.appx.is_none() {
+            self.appx = Some(crate::packages::appx::Inventory::load()?);
+        }
+        Ok(self.appx.as_ref().unwrap())
+    }
+
+    /// Lists app packages again on next use, after some were removed.
+    pub fn reset_appx(&mut self) {
+        self.appx = None;
+    }
+
+    #[cfg(test)]
+    pub fn set_appx(&mut self, inventory: crate::packages::appx::Inventory) {
+        self.appx = Some(inventory);
     }
 }
 
