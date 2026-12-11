@@ -4,8 +4,16 @@
 //! legacy Edge app is missing, so removing it first creates an empty
 //! `MicrosoftEdge.exe` where legacy Edge lived (the trick winutil uses),
 //! then runs the uninstaller. Installing it again goes through winget.
+//!
+//! Outside the regions where Edge may be uninstalled, the uninstaller also
+//! refuses (exit code 532) unless it was started by the Settings app, which
+//! it finds as `ImmersiveControlPanel\SystemSettings.exe` under the `windir`
+//! environment variable. So it is started through a copy of `cmd.exe` named
+//! `SystemSettings.exe` in a temporary folder laid out the same way, with
+//! `windir` pointing there.
 
-use std::path::PathBuf;
+use std::os::windows::process::CommandExt as _;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context as _, Result, bail};
@@ -58,6 +66,33 @@ fn installer(dir: &std::path::Path) -> Option<PathBuf> {
         .map(|(_, setup)| setup)
 }
 
+/// Runs Edge's uninstaller from a stand-in for the Settings app, so it
+/// allows the removal in every region.
+fn uninstall(setup: &Path) -> Result<std::process::ExitStatus> {
+    let windows = std::env::var_os("SystemRoot").context("SystemRoot is not set")?;
+    let fake = std::env::temp_dir().join(format!("vindu-edge-{}", std::process::id()));
+    let panel = fake.join("ImmersiveControlPanel");
+    std::fs::create_dir_all(&panel)
+        .with_context(|| format!("could not create {}", panel.display()))?;
+    let settings = panel.join("SystemSettings.exe");
+    let result = std::fs::copy(PathBuf::from(windows).join(r"System32\cmd.exe"), &settings)
+        .with_context(|| format!("could not create {}", settings.display()))
+        .and_then(|_| {
+            // cmd keeps everything after `/c` as one command line, so the
+            // quotes are written as they are rather than escaped.
+            Command::new(&settings)
+                .raw_arg(format!(
+                    "/c \"\"{}\" --uninstall --system-level --force-uninstall --delete-profile\"",
+                    setup.display()
+                ))
+                .env("windir", &fake)
+                .status()
+                .with_context(|| format!("could not run {}", setup.display()))
+        });
+    let _ = std::fs::remove_dir_all(&fake);
+    result
+}
+
 /// Removes Edge, which `winget uninstall` can't.
 struct RemoveEdge;
 
@@ -92,15 +127,7 @@ impl Resource for RemoveEdge {
                 .with_context(|| format!("could not create {}", stub.display()))?;
         }
 
-        let status = Command::new(&setup)
-            .args([
-                "--uninstall",
-                "--system-level",
-                "--force-uninstall",
-                "--delete-profile",
-            ])
-            .status()
-            .with_context(|| format!("could not run {}", setup.display()))?;
+        let status = uninstall(&setup)?;
         // The uninstaller exits with 19 on success; check the result instead.
         if dir.join("msedge.exe").is_file() {
             bail!("the Edge uninstaller did not remove Edge ({status})");
