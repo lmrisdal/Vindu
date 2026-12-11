@@ -28,8 +28,10 @@ pub struct Personalization {
     pub show_accent_color_on_start_and_taskbar: Option<bool>,
     /// Colors > "Show accent color on title bars and window borders".
     pub show_accent_color_on_title_bars: Option<bool>,
-    /// Background: full Windows path to the desktop picture, e.g.
-    /// `C:\Users\me\Pictures\wall.jpg`.
+    /// Background: the desktop picture, as a full Windows path (e.g.
+    /// `C:\Users\me\Pictures\wall.jpg`) or an `https://` URL. A URL is
+    /// downloaded once to `%LOCALAPPDATA%\vindu\wallpapers`; changing the URL
+    /// downloads the new picture.
     pub wallpaper: Option<String>,
     /// Background > "Choose a fit for your desktop image".
     pub wallpaper_fit: Option<WallpaperFit>,
@@ -90,13 +92,13 @@ pub fn resources(p: &Personalization, out: &mut Resources) -> Result<()> {
     }
 
     let wallpaper = match &p.wallpaper {
-        Some(path) => Some(wallpaper_path(path)?),
+        Some(source) => Some(Wallpaper::new(source)?),
         None => None,
     };
     // Re-setting the wallpaper is what makes Windows re-read its fit and
     // recompute an automatic accent color.
     let set_wallpaper = match &wallpaper {
-        Some(path) => Effect::SetWallpaper(path.clone()),
+        Some(w) => Effect::SetWallpaper(w.path.clone()),
         None => Effect::Run {
             name: "reapply the wallpaper",
             run: reapply_wallpaper,
@@ -115,8 +117,8 @@ pub fn resources(p: &Personalization, out: &mut Resources) -> Result<()> {
         }
     }
 
-    if let Some(path) = wallpaper {
-        out.push(Box::new(Wallpaper { path }));
+    if let Some(w) = wallpaper {
+        out.push(Box::new(w));
     }
     if let Some(fit) = p.wallpaper_fit {
         let (style, tile) = match fit {
@@ -154,6 +156,35 @@ fn parse_color(text: &str) -> Result<[u8; 3]> {
     }
     let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).unwrap();
     Ok([byte(0), byte(2), byte(4)])
+}
+
+/// Where a wallpaper from `url` is kept: `%LOCALAPPDATA%\vindu\wallpapers`,
+/// named after the URL's hash so a new URL gets a new file, with the URL's
+/// picture extension (`.jpg` if it has none).
+fn wallpaper_file(url: &str) -> Result<String> {
+    let dir = std::env::var("LOCALAPPDATA").context("LOCALAPPDATA is not set")?;
+    let hash = crate::http::sha256(url.as_bytes())?;
+    Ok(format!(
+        r"{dir}\vindu\wallpapers\{}.{}",
+        &hash[..16],
+        url_extension(url)
+    ))
+}
+
+/// The picture extension of the last segment of `url`'s path, lowercased, or
+/// `jpg`.
+fn url_extension(url: &str) -> String {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    let name = path.rsplit('/').next().unwrap_or("");
+    let known = [
+        "jpg", "jpeg", "jfif", "png", "bmp", "gif", "tif", "tiff", "webp", "heic",
+    ];
+    match name.rsplit_once('.') {
+        Some((_, ext)) if known.contains(&ext.to_ascii_lowercase().as_str()) => {
+            ext.to_ascii_lowercase()
+        }
+        _ => "jpg".to_string(),
+    }
 }
 
 /// Checks the wallpaper path is a full Windows path and uses backslashes.
@@ -325,9 +356,54 @@ impl Resource for AccentColor {
 }
 
 /// The desktop wallpaper. Compared ignoring case, since Windows may store the
-/// path lowercased.
+/// path lowercased. One from a URL is downloaded on apply when its file is
+/// missing.
 struct Wallpaper {
     path: String,
+    url: Option<String>,
+}
+
+impl Wallpaper {
+    fn new(source: &str) -> Result<Wallpaper> {
+        if source.starts_with("https://") {
+            return Ok(Wallpaper {
+                path: wallpaper_file(source)?,
+                url: Some(source.to_string()),
+            });
+        }
+        if source.starts_with("http://") {
+            bail!(
+                "settings.personalization.wallpaper: only https URLs are supported, got \"{source}\""
+            );
+        }
+        Ok(Wallpaper {
+            path: wallpaper_path(source)?,
+            url: None,
+        })
+    }
+
+    fn download(&self, url: &str) -> Result<()> {
+        let response = crate::http::get(url, &[])?;
+        if !(200..300).contains(&response.status) {
+            bail!("could not download {url}: HTTP {}", response.status);
+        }
+        if response.body.is_empty() {
+            bail!("could not download {url}: empty response");
+        }
+        let path = std::path::Path::new(&self.path);
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)
+                .with_context(|| format!("could not create {}", dir.display()))?;
+        }
+        // Written beside it and renamed, so a failed download leaves no file
+        // that looks complete.
+        let partial = path.with_extension("part");
+        std::fs::write(&partial, &response.body)
+            .with_context(|| format!("could not write {}", partial.display()))?;
+        std::fs::rename(&partial, path)
+            .with_context(|| format!("could not write {}", self.path))?;
+        Ok(())
+    }
 }
 
 impl Resource for Wallpaper {
@@ -336,10 +412,16 @@ impl Resource for Wallpaper {
     }
 
     fn check(&self, _ctx: &mut Context) -> Result<Status> {
-        if !std::path::Path::new(&self.path).is_file() {
-            bail!("wallpaper file {} not found", self.path);
-        }
         let current = current_wallpaper().filter(|c| !c.is_empty());
+        if !std::path::Path::new(&self.path).is_file() {
+            let Some(url) = &self.url else {
+                bail!("wallpaper file {} not found", self.path);
+            };
+            return Ok(Status::Change {
+                from: current,
+                to: url.clone(),
+            });
+        }
         Ok(match current {
             Some(c) if c.eq_ignore_ascii_case(&self.path) => Status::Ok,
             current => Status::Change {
@@ -350,6 +432,11 @@ impl Resource for Wallpaper {
     }
 
     fn apply(&self, _ctx: &mut Context) -> Result<()> {
+        if let Some(url) = &self.url
+            && !std::path::Path::new(&self.path).is_file()
+        {
+            self.download(url)?;
+        }
         let key = windows_registry::CURRENT_USER
             .create(DESKTOP)
             .with_context(|| format!(r"could not open HKCU\{DESKTOP}"))?;
@@ -433,6 +520,19 @@ mod tests {
         assert!(resources(&bad_color, &mut Vec::new()).is_err());
         let relative = area("    wallpaper: wall.jpg\n").unwrap();
         assert!(resources(&relative, &mut Vec::new()).is_err());
+        let http = area("    wallpaper: http://example.com/wall.jpg\n").unwrap();
+        assert!(resources(&http, &mut Vec::new()).is_err());
+    }
+
+    #[test]
+    fn wallpaper_from_url() {
+        let w = Wallpaper::new("https://example.com/pics/Wall.PNG?size=4k").unwrap();
+        assert!(w.path.ends_with(".png"), "{}", w.path);
+        assert!(w.path.contains(r"\vindu\wallpapers\"), "{}", w.path);
+        let other = Wallpaper::new("https://example.com/pics/other.png").unwrap();
+        assert_ne!(w.path, other.path);
+        assert_eq!(url_extension("https://example.com/photo/123"), "jpg");
+        assert_eq!(url_extension("https://example.com/a.b/wall.jpeg"), "jpeg");
     }
 
     #[test]

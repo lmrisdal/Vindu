@@ -94,7 +94,7 @@ settings:
     accentColor: "#0078D4" # "#RRGGBB" or automatic (from the wallpaper); default: "#0078D4"
     showAccentColorOnStartAndTaskbar: false # needs windowsMode: dark; default: false
     showAccentColorOnTitleBars: false # default: false
-    wallpaper: C:\Windows\Web\Wallpaper\Windows\img0.jpg # full path; default: this file
+    wallpaper: C:\Windows\Web\Wallpaper\Windows\img0.jpg # full path or https URL; default: this file
     wallpaperFit: fill # fill, fit, stretch, tile, center or span; default: fill
     showLockScreenTips: true # default: true
   desktop:

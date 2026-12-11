@@ -1800,7 +1800,7 @@
           ]
         },
         "wallpaper": {
-          "description": "Background: full Windows path to the desktop picture, e.g.\n`C:\\Users\\me\\Pictures\\wall.jpg`.",
+          "description": "Background: the desktop picture, as a full Windows path (e.g.\n`C:\\Users\\me\\Pictures\\wall.jpg`) or an `https://` URL. A URL is\ndownloaded once to `%LOCALAPPDATA%\\vindu\\wallpapers`; changing the URL\ndownloads the new picture.",
           "type": [
             "string",
             "null"
