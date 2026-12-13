@@ -2545,14 +2545,129 @@
             "object",
             "null"
           ],
-          "additionalProperties": {
-            "type": "boolean"
-          }
+          "properties": {
+            "advancedPaste": {
+              "type": "boolean"
+            },
+            "altWindowCycle": {
+              "type": "boolean"
+            },
+            "alwaysOnTop": {
+              "type": "boolean"
+            },
+            "autoHideCursor": {
+              "type": "boolean"
+            },
+            "awake": {
+              "type": "boolean"
+            },
+            "cmdNotFound": {
+              "type": "boolean"
+            },
+            "cmdPal": {
+              "type": "boolean"
+            },
+            "colorPicker": {
+              "type": "boolean"
+            },
+            "cropAndLock": {
+              "type": "boolean"
+            },
+            "cursorWrap": {
+              "type": "boolean"
+            },
+            "environmentVariables": {
+              "type": "boolean"
+            },
+            "fancyZones": {
+              "type": "boolean"
+            },
+            "fileExplorer": {
+              "type": "boolean"
+            },
+            "fileExplorerPreview": {
+              "type": "boolean"
+            },
+            "fileLocksmith": {
+              "type": "boolean"
+            },
+            "findMyMouse": {
+              "type": "boolean"
+            },
+            "grabAndMove": {
+              "type": "boolean"
+            },
+            "hosts": {
+              "type": "boolean"
+            },
+            "imageResizer": {
+              "type": "boolean"
+            },
+            "keyboardManager": {
+              "type": "boolean"
+            },
+            "lightSwitch": {
+              "type": "boolean"
+            },
+            "measureTool": {
+              "type": "boolean"
+            },
+            "mouseButtonLock": {
+              "type": "boolean"
+            },
+            "mouseHighlighter": {
+              "type": "boolean"
+            },
+            "mouseJump": {
+              "type": "boolean"
+            },
+            "mousePointerCrosshairs": {
+              "type": "boolean"
+            },
+            "mouseWithoutBorders": {
+              "type": "boolean"
+            },
+            "newPlus": {
+              "type": "boolean"
+            },
+            "peek": {
+              "type": "boolean"
+            },
+            "powerDisplay": {
+              "type": "boolean"
+            },
+            "powerRename": {
+              "type": "boolean"
+            },
+            "powerToysRun": {
+              "type": "boolean"
+            },
+            "quickAccent": {
+              "type": "boolean"
+            },
+            "registryPreview": {
+              "type": "boolean"
+            },
+            "shortcutGuide": {
+              "type": "boolean"
+            },
+            "textExtractor": {
+              "type": "boolean"
+            },
+            "workspaces": {
+              "type": "boolean"
+            },
+            "zoomIt": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false,
       "required": [
-        "enable"
+        "enable",
+        "utilities"
       ]
     },
     "PrimaryButton": {

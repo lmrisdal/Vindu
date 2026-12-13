@@ -51,6 +51,7 @@ pub struct PowerToys {
     /// `powerToysRun`, `awake` or `keyboardManager`. Utilities left out are
     /// turned off, including those PowerToys turns on when installed; `{}`
     /// turns them all off. Leave this out to keep each utility as it is.
+    #[schemars(schema_with = "utilities_schema")]
     pub utilities: Option<BTreeMap<String, bool>>,
     /// Any other setting, keyed by the utility's folder name without spaces
     /// (or `general` for the general settings), then the setting's path in
@@ -245,6 +246,20 @@ const UTILITIES: &[(&str, &str)] = &[
     ("Workspaces", "Workspaces"),
     ("ZoomIt", "ZoomIt"),
 ];
+
+/// `utilities` in the schema: the utilities PowerToys knows, each on or
+/// off.
+fn utilities_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    let properties: serde_json::Map<String, Value> = UTILITIES
+        .iter()
+        .map(|(name, _)| (camel(name), serde_json::json!({ "type": "boolean" })))
+        .collect();
+    schemars::json_schema!({
+        "type": ["object", "null"],
+        "properties": properties,
+        "additionalProperties": false
+    })
+}
 
 /// `names` as written in the config, sorted and without duplicates.
 fn listing<'a>(names: impl IntoIterator<Item = &'a str>) -> String {
