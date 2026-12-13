@@ -5,7 +5,8 @@
 //! value is the one whose resources all match the machine, so nothing here
 //! knows about registry values. Options whose value can't be worked out
 //! that way (maps of named things, values stored in another form) are left
-//! out.
+//! out, and so are options at their Windows default, as the example config
+//! gives it.
 
 use anyhow::{Result, bail};
 use serde_norway::{Mapping, Value};
@@ -28,7 +29,9 @@ const SECTIONS: &[&str] = &[
 ];
 
 /// The config for `section` (e.g. `settings.mouse`), or for everything.
-pub fn export(section: Option<&str>) -> Result<Mapping> {
+/// Settings and tweaks at their Windows default are left out unless
+/// `include_defaults`.
+pub fn export(section: Option<&str>, include_defaults: bool) -> Result<Mapping> {
     let mut ctx = Context::default();
     let (top, rest) = match section {
         Some(s) => match s.split_once('.') {
@@ -56,14 +59,25 @@ pub fn export(section: Option<&str>) -> Result<Mapping> {
             out.insert("packages".into(), Value::Mapping(packages));
         }
     }
+    let defaults = if include_defaults {
+        Mapping::new()
+    } else {
+        defaults()
+    };
     if wants("settings") {
-        let settings = crate::settings::capture(rest, &mut ctx)?;
+        let mut settings = crate::settings::capture(rest, &mut ctx)?;
+        if let Some(Value::Mapping(defaults)) = defaults.get("settings") {
+            without_defaults(&mut settings, defaults);
+        }
         if !settings.is_empty() {
             out.insert("settings".into(), Value::Mapping(settings));
         }
     }
     if wants("tweaks") && rest.is_none() {
-        let tweaks = crate::tweaks::capture(&mut ctx);
+        let mut tweaks = crate::tweaks::capture(&mut ctx);
+        if let Some(Value::Mapping(defaults)) = defaults.get("tweaks") {
+            without_defaults(&mut tweaks, defaults);
+        }
         if !tweaks.is_empty() {
             out.insert("tweaks".into(), Value::Mapping(tweaks));
         }
@@ -82,6 +96,99 @@ pub fn export(section: Option<&str>) -> Result<Mapping> {
     }
 
     Ok(out)
+}
+
+/// The Windows defaults the example config gives in its `# default: X`
+/// comments, as a config of the same shape. `settings.region` comes from
+/// the user's region format instead.
+fn defaults() -> Mapping {
+    let mut defaults = parse_defaults(include_str!("../examples/vindu.yaml"));
+    if let Some(Value::Mapping(settings)) = defaults.get_mut("settings") {
+        let region = crate::settings::region::defaults();
+        settings.insert("region".into(), Value::Mapping(region));
+    }
+    defaults
+}
+
+fn parse_defaults(text: &str) -> Mapping {
+    let mut out = Mapping::new();
+    // The keys leading to the current line, with their indentation.
+    let mut path: Vec<(usize, String)> = Vec::new();
+    'lines: for line in text.lines() {
+        let body = line.trim_start();
+        if body.is_empty() || body.starts_with('#') || body.starts_with('-') {
+            continue;
+        }
+        let indent = line.len() - body.len();
+        let (code, comment) = match comment_start(body) {
+            Some(i) => (&body[..i], &body[i + 1..]),
+            None => (body, ""),
+        };
+        let Some((key, _)) = code.split_once(':') else {
+            continue;
+        };
+        let key = key.trim().trim_matches('"').to_string();
+        while path.last().is_some_and(|(i, _)| *i >= indent) {
+            path.pop();
+        }
+        path.push((indent, key));
+        let Some((_, default)) = comment.split_once("default:") else {
+            continue;
+        };
+        let Ok(value) = serde_norway::from_str::<Value>(default.trim()) else {
+            continue;
+        };
+        let mut map = &mut out;
+        for (_, key) in &path[..path.len() - 1] {
+            let entry = map
+                .entry(key.as_str().into())
+                .or_insert_with(|| Value::Mapping(Mapping::new()));
+            let Value::Mapping(inner) = entry else {
+                continue 'lines;
+            };
+            map = inner;
+        }
+        map.insert(path[path.len() - 1].1.as_str().into(), value);
+    }
+    out
+}
+
+/// Where a YAML line's comment starts: a `#` after a space, outside quotes.
+fn comment_start(line: &str) -> Option<usize> {
+    let mut quote = None;
+    let mut prev = ' ';
+    for (i, c) in line.char_indices() {
+        match (quote, c) {
+            (None, '"' | '\'') => quote = Some(c),
+            (Some(q), _) if c == q => quote = None,
+            (None, '#') if prev.is_whitespace() => return Some(i),
+            _ => {}
+        }
+        prev = c;
+    }
+    None
+}
+
+/// Removes the values in `config` that equal the one in `defaults`, and
+/// mappings left empty.
+fn without_defaults(config: &mut Mapping, defaults: &Mapping) {
+    let same = |a: &Value, b: &Value| {
+        // Compared as YAML text, so numbers match whatever their form.
+        let text = |v: &Value| serde_norway::to_string(v).ok();
+        text(a).is_some() && text(a) == text(b)
+    };
+    config.retain(|key, value| {
+        let Some(default) = defaults.get(key) else {
+            return true;
+        };
+        match (value, default) {
+            (Value::Mapping(inner), Value::Mapping(defaults)) => {
+                without_defaults(inner, defaults);
+                !inner.is_empty()
+            }
+            (value, default) => !same(value, default),
+        }
+    });
 }
 
 /// `packages`, or one package manager in it.
@@ -161,12 +268,18 @@ fn sorted(map: Mapping) -> Mapping {
 }
 
 /// The YAML text for an exported config.
-pub fn to_yaml(config: &Mapping) -> Result<String> {
-    let header = "# yaml-language-server: \
-                  $schema=https://raw.githubusercontent.com/lmrisdal/Vindu/main/schema.json\n\
-                  # Written by `vindu export` from this machine's current state.\n\
-                  # Review it before applying: it lists everything vindu could read,\n\
-                  # including Windows defaults and apps that came with the PC.\n\n";
+pub fn to_yaml(config: &Mapping, include_defaults: bool) -> Result<String> {
+    let lists = if include_defaults {
+        "everything vindu could read,\n# including Windows defaults"
+    } else {
+        "everything vindu could read\n# that differs from the Windows defaults"
+    };
+    let header = format!(
+        "# yaml-language-server: \
+         $schema=https://raw.githubusercontent.com/lmrisdal/Vindu/main/schema.json\n\
+         # Written by `vindu export` from this machine's current state.\n\
+         # Review it before applying: it lists {lists}, and apps that came with the PC.\n\n"
+    );
     if config.is_empty() {
         return Ok(format!("{header}{{}}\n"));
     }
@@ -217,10 +330,55 @@ mod tests {
     }
 
     #[test]
+    fn reads_defaults_from_comments() {
+        let defaults = parse_defaults(
+            "settings:\n  personalization:\n    accentColor: \"#0078D4\" # \"#RRGGBB\"; default: \"#0078D4\"\n    \
+             wallpaper: x.jpg # default: this file\n  mouse:\n    pointerSpeed: 10 # default: 10\n    \
+             pointerTrails: 0\ntweaks:\n  ipv6: enabled # default: enabled\n",
+        );
+        let expected: Mapping = serde_norway::from_str(
+            "settings:\n  personalization:\n    accentColor: \"#0078D4\"\n    \
+             wallpaper: this file\n  mouse:\n    pointerSpeed: 10\ntweaks:\n  ipv6: enabled\n",
+        )
+        .unwrap();
+        assert_eq!(defaults, expected);
+    }
+
+    #[test]
+    fn leaves_out_defaults() {
+        let mut config: Mapping = serde_norway::from_str(
+            "mouse:\n  pointerSpeed: 10\n  primaryButton: right\npersonalization:\n  \
+             accentColor: \"#0078D4\"\n  appMode: Dark\n",
+        )
+        .unwrap();
+        let defaults: Mapping = serde_norway::from_str(
+            "mouse:\n  pointerSpeed: 10\n  primaryButton: left\npersonalization:\n  \
+             accentColor: \"#0078D4\"\n  appMode: dark\n",
+        )
+        .unwrap();
+        without_defaults(&mut config, &defaults);
+        let expected: Mapping = serde_norway::from_str(
+            "mouse:\n  primaryButton: right\npersonalization:\n  appMode: Dark\n",
+        )
+        .unwrap();
+        assert_eq!(config, expected);
+    }
+
+    #[test]
+    fn example_has_defaults() {
+        let defaults = defaults();
+        assert_eq!(
+            defaults["settings"]["mouse"]["pointerSpeed"],
+            Value::from(10)
+        );
+        assert_eq!(defaults["tweaks"]["ipv6"], Value::from("enabled"));
+    }
+
+    #[test]
     fn rejects_unknown_sections() {
         for section in ["service", "tweaks.ipv6", "wsl.distros", "packages.npm"] {
-            assert!(export(Some(section)).is_err(), "{section}");
+            assert!(export(Some(section), false).is_err(), "{section}");
         }
-        assert!(export(Some("settings.nope")).is_err());
+        assert!(export(Some("settings.nope"), false).is_err());
     }
 }

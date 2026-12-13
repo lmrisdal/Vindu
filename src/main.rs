@@ -90,6 +90,9 @@ enum Cmd {
         /// File to write instead of printing. Must not exist yet.
         #[arg(short, long)]
         output: Option<PathBuf>,
+        /// Also write settings and tweaks that are at their Windows default.
+        #[arg(long)]
+        include_defaults: bool,
     },
     /// Create Windows install media that installs Windows and applies the
     /// config at the first sign-in. Needs administrator rights.
@@ -172,13 +175,18 @@ fn run(cli: Cli) -> Result<ExitCode> {
             println!("{schema}");
             Ok(ExitCode::SUCCESS)
         }
-        Cmd::Export { section, output } => {
+        Cmd::Export {
+            section,
+            output,
+            include_defaults,
+        } => {
             if let Some(path) = &output
                 && path.exists()
             {
                 anyhow::bail!("{} already exists", path.display());
             }
-            let yaml = export::to_yaml(&export::export(section.as_deref())?)?;
+            let config = export::export(section.as_deref(), include_defaults)?;
+            let yaml = export::to_yaml(&config, include_defaults)?;
             match output {
                 Some(path) => {
                     std::fs::write(&path, yaml)

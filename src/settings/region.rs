@@ -8,6 +8,12 @@
 use anyhow::{Result, bail};
 use schemars::JsonSchema;
 use serde::Deserialize;
+use serde_norway::{Mapping, Value};
+use windows_sys::Win32::Globalization::{
+    GetLocaleInfoEx, LOCALE_IFIRSTDAYOFWEEK, LOCALE_IMEASURE, LOCALE_NOUSEROVERRIDE,
+    LOCALE_SDECIMAL, LOCALE_SLONGDATE, LOCALE_SSHORTDATE, LOCALE_SSHORTTIME, LOCALE_STHOUSAND,
+    LOCALE_STIMEFORMAT,
+};
 
 use super::{Resources, string};
 use crate::resource::Effect;
@@ -132,6 +138,60 @@ pub fn resources(region: &Region, out: &mut Resources) -> Result<()> {
         string(out, KEY, name, &value, &effect)?;
     }
     Ok(())
+}
+
+/// The options as the user's region format has them, before any changes:
+/// what `settings.region` is when left at its default.
+pub fn defaults() -> Mapping {
+    const WEEKDAYS: [&str; 7] = [
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+    ];
+    let mut out = Mapping::new();
+    let mut add = |option: &str, value: Option<String>| {
+        if let Some(value) = value {
+            out.insert(option.into(), Value::String(value));
+        }
+    };
+    let day = locale_info(LOCALE_IFIRSTDAYOFWEEK).and_then(|d| d.parse::<usize>().ok());
+    add(
+        "firstDayOfWeek",
+        day.and_then(|d| WEEKDAYS.get(d)).map(|d| d.to_string()),
+    );
+    add("shortDate", locale_info(LOCALE_SSHORTDATE));
+    add("longDate", locale_info(LOCALE_SLONGDATE));
+    add("shortTime", locale_info(LOCALE_SSHORTTIME));
+    add("longTime", locale_info(LOCALE_STIMEFORMAT));
+    let measure = locale_info(LOCALE_IMEASURE);
+    add(
+        "measurementSystem",
+        measure.map(|m| if m == "1" { "us" } else { "metric" }.to_string()),
+    );
+    add("decimalSymbol", locale_info(LOCALE_SDECIMAL));
+    add("digitGroupingSymbol", locale_info(LOCALE_STHOUSAND));
+    out
+}
+
+/// A value of the user's region format, ignoring the user's own changes.
+fn locale_info(kind: u32) -> Option<String> {
+    let mut buffer = [0u16; 128];
+    // SAFETY: a null name means the user's locale; the buffer's length is
+    // passed with it.
+    let len = unsafe {
+        GetLocaleInfoEx(
+            std::ptr::null(),
+            kind | LOCALE_NOUSEROVERRIDE,
+            buffer.as_mut_ptr(),
+            buffer.len() as i32,
+        )
+    };
+    let len = usize::try_from(len).ok().filter(|&l| l > 0)?;
+    Some(String::from_utf16_lossy(&buffer[..len - 1]))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -303,6 +363,16 @@ mod tests {
         assert_eq!(separator_after(&time, is_hour).as_deref(), Some("."));
         let quoted = parse_format("longDate", "d 'de' MMMM yyyy", Kind::Date).unwrap();
         assert_eq!(quoted[1], Part::Literal(" de ".into()));
+    }
+
+    #[test]
+    fn reads_region_defaults() {
+        let defaults = defaults();
+        assert_eq!(defaults.len(), 8, "{defaults:?}");
+        assert!(matches!(
+            defaults["measurementSystem"].as_str(),
+            Some("metric" | "us")
+        ));
     }
 
     #[test]
