@@ -127,6 +127,20 @@ impl Package {
         format!("{}:{}", self.source.name(), self.id)
     }
 
+    /// Whether `winget list` finds the package. `winget export` leaves out
+    /// packages it can't tie to a source, such as some Store apps, while
+    /// `winget list` still matches them; asked only for packages the export
+    /// doesn't have.
+    fn listed(&self) -> Result<bool> {
+        let output = Command::new("winget")
+            .args(["list", "--id", &self.id, "--exact", "--source"])
+            .arg(self.source.name())
+            .args(["--accept-source-agreements", "--disable-interactivity"])
+            .output()
+            .context("could not run winget")?;
+        Ok(output.status.success())
+    }
+
     /// The arguments for winget: the defaults, minus any that the extra
     /// `args` (install only) give themselves, then the extra `args`.
     fn command_args(&self) -> Vec<String> {
@@ -172,7 +186,7 @@ impl Resource for Package {
     }
 
     fn check(&self, ctx: &mut Context) -> Result<Status> {
-        let installed = ctx.winget()?.contains(&self.id);
+        let installed = ctx.winget()?.contains(&self.id) || self.listed()?;
         Ok(match (installed, self.install) {
             (false, true) => Status::Change {
                 from: None,
