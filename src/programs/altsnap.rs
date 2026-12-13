@@ -48,12 +48,12 @@ pub struct AltSnap {
     /// "Mouse actions": what each mouse button does while a hotkey is held.
     pub mouse: Option<Mouse>,
     /// "Process blacklist": programs AltSnap leaves alone, by file name,
-    /// e.g. `mstsc.exe`. Replaces the whole list, AltSnap's defaults
-    /// included.
+    /// e.g. `dota2.exe`. Added to AltSnap's list; the others on it, such as
+    /// AltSnap's defaults, stay.
     pub process_blacklist: Option<Vec<String>>,
     /// "Blacklist": windows AltSnap leaves alone, as `title|class` (`*`
-    /// matches any), e.g. `*|Progman`. Replaces the whole list, AltSnap's
-    /// defaults included.
+    /// matches any), e.g. `*|Progman`. Added to AltSnap's list; the others
+    /// on it, such as AltSnap's defaults, stay.
     pub window_blacklist: Option<Vec<String>>,
     /// Any other setting in `AltSnap.ini`, keyed by `<section>.<key>`, e.g.
     /// `Advanced.SnapThreshold` or `Input.MMBB`. `true` and `false` are
@@ -248,7 +248,7 @@ pub fn resources(
             format!("programs.altsnap.{option}"),
             "Blacklist",
             key,
-            Want::Text(items.join(",")),
+            Want::Items(items.clone()),
         );
     }
     for (name, value) in &altsnap.extra_settings {
@@ -349,6 +349,8 @@ enum Want {
     Text(String),
     /// These space-separated hex key codes, in any order.
     Keys(Vec<String>),
+    /// These items on a comma-separated list, along with any others.
+    Items(Vec<String>),
 }
 
 impl Want {
@@ -365,6 +367,16 @@ impl Want {
                 let mut want = keys.clone();
                 want.sort();
                 (have != want).then(|| keys.join(" "))
+            }
+            Want::Items(items) => {
+                let mut list: Vec<&str> = current.split(',').filter(|i| !i.is_empty()).collect();
+                let before = list.len();
+                for item in items {
+                    if !list.iter().any(|i| i.eq_ignore_ascii_case(item)) {
+                        list.push(item);
+                    }
+                }
+                (list.len() != before).then(|| list.join(","))
             }
         }
     }
@@ -479,6 +491,17 @@ mod tests {
         assert_eq!(want.update(Some("5b a4")), None);
         assert_eq!(want.update(Some("A4 A5")), Some("A4 5B".into()));
         assert_eq!(want.update(None), Some("A4 5B".into()));
+    }
+
+    #[test]
+    fn items_are_added_to_the_list() {
+        let want = Want::Items(vec!["wow.exe".into(), "dota2.exe".into()]);
+        assert_eq!(want.update(Some("a.exe,WOW.exe,dota2.exe")), None);
+        assert_eq!(
+            want.update(Some("a.exe,dota2.exe")),
+            Some("a.exe,dota2.exe,wow.exe".into())
+        );
+        assert_eq!(want.update(None), Some("wow.exe,dota2.exe".into()));
     }
 
     #[test]

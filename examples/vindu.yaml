@@ -55,8 +55,8 @@ programs:
       button4: Nothing # default: Nothing
       button5: Nothing # default: Nothing
       scroll: Nothing # default: Nothing
-    processBlacklist: [mstsc.exe, osk.exe] # replaces the whole list, AltSnap's defaults included
-    windowBlacklist: ["Program Manager|Progman", "*|MultitaskingViewFrame"] # title|class, * matches any; replaces the whole list
+    processBlacklist: [dota2.exe] # added to AltSnap's list, which keeps its defaults
+    windowBlacklist: ["*|Progman"] # title|class, * matches any; added to AltSnap's list
     extraSettings: # any other setting, by <section>.<key> in AltSnap.ini
       Advanced.SnapThreshold: 20
   edge:

@@ -299,7 +299,7 @@
           ]
         },
         "processBlacklist": {
-          "description": "\"Process blacklist\": programs AltSnap leaves alone, by file name,\ne.g. `mstsc.exe`. Replaces the whole list, AltSnap's defaults\nincluded.",
+          "description": "\"Process blacklist\": programs AltSnap leaves alone, by file name,\ne.g. `dota2.exe`. Added to AltSnap's list; the others on it, such as\nAltSnap's defaults, stay.",
           "type": [
             "array",
             "null"
@@ -316,7 +316,7 @@
           ]
         },
         "windowBlacklist": {
-          "description": "\"Blacklist\": windows AltSnap leaves alone, as `title|class` (`*`\nmatches any), e.g. `*|Progman`. Replaces the whole list, AltSnap's\ndefaults included.",
+          "description": "\"Blacklist\": windows AltSnap leaves alone, as `title|class` (`*`\nmatches any), e.g. `*|Progman`. Added to AltSnap's list; the others\non it, such as AltSnap's defaults, stay.",
           "type": [
             "array",
             "null"
