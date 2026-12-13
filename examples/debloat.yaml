@@ -1,6 +1,4 @@
-# App packages that are safe to remove, from the "safe" list of Win11Debloat
-# (https://github.com/Raphire/Win11Debloat, MIT license). Copy this file next
-# to your config, delete the lines for apps you want to keep, and import it:
+# Copy this file next to your config, delete the lines for apps you want to keep, and import it:
 #
 #   imports:
 #     - debloat.yaml
