@@ -74,10 +74,10 @@ programs:
       url.git@github.com:.insteadOf: https://github.com/
   onedrive:
     enable: false # false removes OneDrive, keeping the OneDrive folder; true installs it again
-  tailscale: # signing in is left to you
+  tailscale:
     enable: true
     package: winget:Tailscale.Tailscale # or none; default: winget:Tailscale.Tailscale
-    loginServer: https://headscale.example.com # e.g. a Headscale server; needs admin; "" for Tailscale's own
+    loginServer: https://headscale.example.com # switches to your account there, or signs in (approve the link it prints); default: https://controlplane.tailscale.com
     useTailscaleSubnets: true # default: true
     useTailscaleDns: true # default: true
     exitNode: "" # by machine name or Tailscale IP; "" for none; default: ""

@@ -2,8 +2,9 @@
 //!
 //! Preferences are read with `tailscale debug prefs` (and `tailscale status
 //! --json` for the exit node's name) and changed with `tailscale set`; the
-//! running Tailscale picks them up at once. The login server is Tailscale's
-//! `LoginURL` policy in the registry. Signing in is left to the user.
+//! running Tailscale picks them up at once. For the login server, vindu
+//! switches to an account already on that server, or signs in with
+//! `tailscale login`, which waits for the user to approve it in a browser.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -14,13 +15,8 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::Package;
-use super::module::Labeled;
-use crate::config::RegistryData;
 use crate::packages::{Spec, Wanted};
-use crate::registry::{RegistryAbsent, RegistryValue};
 use crate::resource::{Context, Resource, Status};
-
-const POLICY_KEY: &str = r"HKLM\SOFTWARE\Policies\Tailscale";
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -31,11 +27,12 @@ pub struct Tailscale {
     /// The package to install Tailscale from, or `none` to only manage its
     /// settings. Default: `winget:Tailscale.Tailscale`.
     pub package: Option<Package>,
-    /// The coordination server to sign in to, e.g.
-    /// `https://headscale.example.com` for a Headscale server. Set as
-    /// Tailscale's `LoginURL` policy, which needs admin and can't be changed
-    /// in the app; it is used the next time you sign in. Empty removes the
-    /// policy, going back to Tailscale's own server.
+    /// The coordination server to be signed in to, e.g.
+    /// `https://headscale.example.com` for a Headscale server, or
+    /// `https://controlplane.tailscale.com` for Tailscale's own. When the
+    /// current account is on another server, vindu switches to your account
+    /// on this one, or runs `tailscale login`, which waits for you to approve
+    /// the sign-in in a browser.
     pub login_server: Option<String>,
     /// "Use Tailscale subnets": reach the subnets other machines in the
     /// tailnet advertise.
@@ -78,20 +75,19 @@ pub fn resources(
     if !tailscale.enable {
         return Ok(());
     }
-    if let Some(server) = &tailscale.login_server {
-        let inner: Box<dyn Resource> = if server.is_empty() {
-            Box::new(RegistryAbsent::value(POLICY_KEY, "LoginURL")?)
-        } else {
-            Box::new(RegistryValue::new(
-                POLICY_KEY,
-                "LoginURL",
-                RegistryData::String(server.clone()),
-            )?)
-        };
-        out.push(Box::new(Labeled {
-            label: "programs.tailscale.loginServer".into(),
-            inner,
+    let mut push = |option: &str, want: Want| {
+        out.push(Box::new(Pref {
+            label: format!("programs.tailscale.{option}"),
+            want,
         }));
+    };
+    // First, since the other preferences belong to the account.
+    if let Some(server) = &tailscale.login_server {
+        let server = server.trim().trim_end_matches('/');
+        if !(server.starts_with("https://") || server.starts_with("http://")) {
+            bail!("programs.tailscale.loginServer: {server:?}: expected an https:// URL");
+        }
+        push("loginServer", Want::LoginServer(server.to_string()));
     }
     let flags = [
         (
@@ -137,12 +133,6 @@ pub fn resources(
             false,
         ),
     ];
-    let mut push = |option: &str, want: Want| {
-        out.push(Box::new(Pref {
-            label: format!("programs.tailscale.{option}"),
-            want,
-        }));
-    };
     for (option, value, pointer, flag, inverted) in flags {
         if let Some(value) = value {
             push(
@@ -210,6 +200,8 @@ enum Want {
     },
     /// Advertising `0.0.0.0/0` and `::/0`.
     RunExitNode(bool),
+    /// Signed in to this server, as a URL without a trailing `/`.
+    LoginServer(String),
     /// The exit node, by name or IP; empty for none.
     ExitNode(String),
     Hostname(String),
@@ -295,6 +287,15 @@ impl Want {
                 let current = routes.contains(&"0.0.0.0/0") && routes.contains(&"::/0");
                 (current.to_string(), current == *value)
             }
+            Want::LoginServer(server) => {
+                let current = control_url(prefs);
+                if signed_out(prefs) {
+                    ("signed out".into(), false)
+                } else {
+                    let ok = current.eq_ignore_ascii_case(server);
+                    (current, ok)
+                }
+            }
             Want::Hostname(name) => {
                 let current = prefs.get("Hostname").and_then(Value::as_str).unwrap_or("");
                 (shown(current), current == name)
@@ -325,6 +326,7 @@ impl Want {
     fn shown(&self) -> String {
         match self {
             Want::Flag { value, .. } | Want::RunExitNode(value) => value.to_string(),
+            Want::LoginServer(url) => url.clone(),
             Want::ExitNode(name) | Want::Hostname(name) => shown(name),
         }
     }
@@ -339,6 +341,7 @@ impl Want {
                 ..
             } => format!("--{flag}={}", value != inverted),
             Want::RunExitNode(value) => format!("--advertise-exit-node={value}"),
+            Want::LoginServer(url) => format!("--login-server={url}"),
             Want::ExitNode(name) => format!("--exit-node={name}"),
             Want::Hostname(name) => format!("--hostname={name}"),
         }
@@ -375,8 +378,74 @@ impl Resource for Pref {
     }
 
     fn apply(&self, _ctx: &mut Context) -> Result<()> {
-        tailscale(&["set", &self.want.arg()]).map(drop)
+        match &self.want {
+            Want::LoginServer(server) => sign_in(server, &self.want.arg()),
+            want => tailscale(&["set", &want.arg()]).map(drop),
+        }
     }
+
+    fn shows_output(&self) -> bool {
+        matches!(self.want, Want::LoginServer(_))
+    }
+}
+
+/// The active account's server, without a trailing `/`.
+fn control_url(prefs: &Value) -> String {
+    match prefs.get("ControlURL").and_then(Value::as_str) {
+        Some(url) if !url.is_empty() => url.trim_end_matches('/').to_string(),
+        _ => DEFAULT_SERVER.into(),
+    }
+}
+
+fn signed_out(prefs: &Value) -> bool {
+    prefs
+        .get("LoggedOut")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
+const DEFAULT_SERVER: &str = "https://controlplane.tailscale.com";
+
+/// The host in a URL, e.g. `headscale.example.com`.
+fn host(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    rest.split(['/', ':']).next().unwrap_or(rest)
+}
+
+/// The ID of a signed-in account, other than the current one, whose
+/// tailnet is named after `server`'s host, as it is for a Headscale server.
+fn account_on(accounts: &Value, server: &str) -> Option<String> {
+    let host = host(server);
+    accounts.as_array()?.iter().find_map(|a| {
+        let selected = a.get("selected").and_then(Value::as_bool).unwrap_or(false);
+        let tailnet = a.get("tailnet").and_then(Value::as_str)?;
+        (!selected && tailnet.eq_ignore_ascii_case(host))
+            .then(|| a.get("id").and_then(Value::as_str).map(String::from))
+            .flatten()
+    })
+}
+
+/// Switches to an account on `server`, or signs in to it with `tailscale
+/// login`, which prints a link and waits until the sign-in is approved.
+fn sign_in(server: &str, login_arg: &str) -> Result<()> {
+    if let Some(id) = account_on(&json(&["switch", "--list", "--json"])?, server) {
+        tailscale(&["switch", &id])?;
+        let prefs = json(&["debug", "prefs"])?;
+        if !signed_out(&prefs) && control_url(&prefs).eq_ignore_ascii_case(server) {
+            println!("  switched to your account on {server}");
+            return Ok(());
+        }
+    }
+    println!("  signing in to {server}; open the link below to approve it");
+    let exe = exe()?;
+    let status = Command::new(&exe)
+        .args(["login", login_arg])
+        .status()
+        .with_context(|| format!("could not run {}", exe.display()))?;
+    if !status.success() {
+        bail!("tailscale login failed ({status})");
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -426,6 +495,42 @@ mod tests {
             ("\"\"".into(), false)
         );
         assert!(check(Want::ExitNode(String::new())).1);
+    }
+
+    #[test]
+    fn checks_the_login_server() {
+        let want = Want::LoginServer("https://hs.example.com".into());
+        let prefs: Value = serde_json::from_str(
+            r#"{"ControlURL": "https://HS.example.com/", "LoggedOut": false}"#,
+        )
+        .unwrap();
+        assert!(want.current(&prefs).unwrap().1);
+        let prefs: Value =
+            serde_json::from_str(r#"{"ControlURL": "", "LoggedOut": false}"#).unwrap();
+        assert_eq!(
+            want.current(&prefs).unwrap(),
+            (DEFAULT_SERVER.to_string(), false)
+        );
+        let prefs: Value =
+            serde_json::from_str(r#"{"ControlURL": "https://hs.example.com", "LoggedOut": true}"#)
+                .unwrap();
+        assert_eq!(want.current(&prefs).unwrap(), ("signed out".into(), false));
+        assert_eq!(want.arg(), "--login-server=https://hs.example.com");
+    }
+
+    #[test]
+    fn finds_the_account_on_a_server() {
+        let accounts: Value = serde_json::from_str(
+            r#"[{"id": "6fb8", "tailnet": "me@example.com", "selected": true},
+                {"id": "e326", "tailnet": "hs.example.com", "selected": false}]"#,
+        )
+        .unwrap();
+        assert_eq!(host("https://hs.example.com:8080/x"), "hs.example.com");
+        assert_eq!(
+            account_on(&accounts, "https://hs.example.com"),
+            Some("e326".into())
+        );
+        assert_eq!(account_on(&accounts, "https://other.example.com"), None);
     }
 
     #[test]

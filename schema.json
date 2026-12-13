@@ -3482,7 +3482,7 @@
           ]
         },
         "loginServer": {
-          "description": "The coordination server to sign in to, e.g.\n`https://headscale.example.com` for a Headscale server. Set as\nTailscale's `LoginURL` policy, which needs admin and can't be changed\nin the app; it is used the next time you sign in. Empty removes the\npolicy, going back to Tailscale's own server.",
+          "description": "The coordination server to be signed in to, e.g.\n`https://headscale.example.com` for a Headscale server, or\n`https://controlplane.tailscale.com` for Tailscale's own. When the\ncurrent account is on another server, vindu switches to your account\non this one, or runs `tailscale login`, which waits for you to approve\nthe sign-in in a browser.",
           "type": [
             "string",
             "null"

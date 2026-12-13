@@ -793,10 +793,9 @@ fn entry_resources(
 }
 
 /// A module's resource, labeled with its program.
-/// A resource shown under another label, e.g. the option it comes from.
-pub(crate) struct Labeled {
-    pub label: String,
-    pub inner: Box<dyn Resource>,
+struct Labeled {
+    label: String,
+    inner: Box<dyn Resource>,
 }
 
 impl Resource for Labeled {
