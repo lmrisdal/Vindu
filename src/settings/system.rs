@@ -1,15 +1,25 @@
-//! `settings.system`: System > Clipboard, Storage, Nearby sharing, For
-//! developers.
+//! `settings.system`: System > About (the PC's name), Clipboard, Storage,
+//! Nearby sharing, For developers.
 
 use anyhow::{Result, bail};
 use schemars::JsonSchema;
 use serde::Deserialize;
+use windows_sys::Win32::System::SystemInformation::{
+    ComputerNamePhysicalDnsHostname, SetComputerNameExW,
+};
 
 use super::{Resources, dword, flag};
+use crate::resource::{Context, Effect, Resource, Status};
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct System {
+    /// About: "Rename this PC". At most 15 letters, digits and hyphens, not
+    /// only digits. Takes effect after a restart; needs vindu to run as
+    /// administrator. Install media made with `vindu media` names the PC
+    /// with it during Setup; without it, Setup picks a random name.
+    #[schemars(example = "my-desktop")]
+    pub computer_name: Option<String>,
     /// Clipboard: "Clipboard history" (Win+V).
     pub enable_clipboard_history: Option<bool>,
     /// Clipboard: "Share across your devices" (sync clipboard through your
@@ -74,6 +84,10 @@ pub enum Sudo {
 }
 
 pub fn resources(system: &System, out: &mut Resources) -> Result<()> {
+    if let Some(name) = &system.computer_name {
+        check_computer_name(name)?;
+        out.push(Box::new(ComputerName { name: name.clone() }));
+    }
     const CLIPBOARD: &str = r"HKCU\Software\Microsoft\Clipboard";
     const STORAGE: &str =
         r"HKCU\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy";
@@ -168,6 +182,73 @@ pub fn resources(system: &System, out: &mut Resources) -> Result<()> {
     Ok(())
 }
 
+/// Checks that `name` can be a computer name.
+pub fn check_computer_name(name: &str) -> Result<()> {
+    let ok = !name.is_empty()
+        && name.len() <= 15
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        && !name.chars().all(|c| c.is_ascii_digit());
+    if !ok {
+        bail!(
+            "settings.system.computerName `{name}`: use at most 15 letters, digits and hyphens, not only digits"
+        );
+    }
+    Ok(())
+}
+
+/// The PC's name. Windows renames the PC at the next restart; until then
+/// the new name is what counts.
+struct ComputerName {
+    name: String,
+}
+
+impl ComputerName {
+    /// The name the PC has, or will have after a restart.
+    fn current() -> Result<String> {
+        Ok(windows_registry::LOCAL_MACHINE
+            .open(r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters")?
+            .get_string("NV Hostname")?)
+    }
+}
+
+impl Resource for ComputerName {
+    fn label(&self) -> String {
+        "computer name".into()
+    }
+
+    fn check(&self, _ctx: &mut Context) -> Result<Status> {
+        let current = Self::current()?;
+        // Windows compares computer names without case.
+        Ok(if current.eq_ignore_ascii_case(&self.name) {
+            Status::Ok
+        } else {
+            Status::Change {
+                from: Some(current),
+                to: self.name.clone(),
+            }
+        })
+    }
+
+    fn apply(&self, _ctx: &mut Context) -> Result<()> {
+        let name: Vec<u16> = self.name.encode_utf16().chain([0]).collect();
+        // SAFETY: a NUL-terminated name that outlives the call.
+        if unsafe { SetComputerNameExW(ComputerNamePhysicalDnsHostname, name.as_ptr()) } == 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        Ok(())
+    }
+
+    fn effects(&self) -> Vec<Effect> {
+        vec![Effect::Note(
+            "The new computer name takes effect after Windows restarts.",
+        )]
+    }
+
+    fn needs_admin(&self) -> bool {
+        true
+    }
+}
+
 /// A Storage Sense cleanup: an on/off value plus the age in days. 0 is
 /// "Never", which turns the cleanup off and leaves the age alone.
 fn cleanup_days(
@@ -191,6 +272,14 @@ fn cleanup_days(
 #[cfg(test)]
 mod tests {
     use crate::config::Config;
+
+    #[test]
+    fn checks_computer_names() {
+        assert!(super::check_computer_name("my-desktop").is_ok());
+        assert!(super::check_computer_name("this-name-is-too-long").is_err());
+        assert!(super::check_computer_name("1234").is_err());
+        assert!(super::check_computer_name("a_b").is_err());
+    }
 
     use super::{NearbySharing, StorageSenseCadence, Sudo};
 

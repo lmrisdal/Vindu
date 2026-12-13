@@ -172,4 +172,11 @@ pub trait Resource {
     fn tracked(&self) -> Option<Tracked> {
         None
     }
+    /// Whether this resource can run in Windows Setup's specialize pass,
+    /// before any account exists (see `media::specialize`). Per-user
+    /// registry values then go to the default user, which every new account
+    /// starts from.
+    fn specialize(&self) -> bool {
+        false
+    }
 }

@@ -21,10 +21,18 @@ windows = { version = "0.101.0", features = [
     "ApplicationModel",
     "Foundation_Collections",
     "Management_Deployment",
+    # IMAPI2, to write install media ISOs (`vindu media`).
+    "Win32_Storage_Imapi",
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_System_Variant",
+    # Task Scheduler, for the first sign-in after install.
+    "Win32_System_TaskScheduler",
 ]}
 windows-registry = "0.101.0"
 windows-sys = { version = "0.101.0", features = [
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_Graphics_Gdi",
     "Win32_Media_Audio",
     "Win32_NetworkManagement_IpHelper",
@@ -34,15 +42,19 @@ windows-sys = { version = "0.101.0", features = [
     "Win32_Security",
     "Win32_Security_Cryptography",
     "Win32_Storage_FileSystem",
+    "Win32_Storage_Vhd",
     "Win32_System_Com",
     "Win32_System_Console",
+    "Win32_System_IO",
     "Win32_System_Power",
     "Win32_System_Registry",
     "Win32_System_Services",
+    "Win32_System_Shutdown",
     "Win32_System_SystemServices",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_UI_Accessibility",
+    "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ]}

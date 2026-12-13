@@ -342,6 +342,11 @@ impl Resource for Setting {
     fn needs_admin(&self) -> bool {
         self.inner.iter().any(|r| r.needs_admin())
     }
+
+    /// Only when every part of the option can run there.
+    fn specialize(&self) -> bool {
+        !self.inner.is_empty() && self.inner.iter().all(|r| r.specialize())
+    }
 }
 
 /// The current value of every option in `settings`, or in one area, as a

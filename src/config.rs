@@ -69,6 +69,10 @@ pub struct Config {
     /// Windows Subsystem for Linux: installs WSL, its distros, and its
     /// settings.
     pub wsl: Option<crate::wsl::Wsl>,
+
+    /// How `vindu media` installs Windows: the account, disk, edition and
+    /// language Setup uses without asking. `plan` and `apply` ignore it.
+    pub install: Option<crate::media::Install>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]

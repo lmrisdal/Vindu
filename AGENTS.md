@@ -51,6 +51,11 @@ cd docs && npm run dev         # docs site at localhost:4321/vindu (needs Node 2
 - Registry reads in tests are fine; registry writes in tests are not.
 - `plan` with a `wsl` section runs read-only commands inside installed
   distros (`cat`, `id`, `dpkg-query`), which starts a stopped distro.
+- `media --dry-run` only reads. `media` without it needs admin and attaches
+  the ISO, but leaves the running Windows alone; still ask first, it takes
+  about 10 GB and several minutes. `setup` is for a freshly installed PC
+  (it changes sign-in settings, the default user's profile, and restarts
+  Windows): never run it on the user's machine.
 
 ## Layout
 
@@ -70,6 +75,7 @@ cd docs && npm run dev         # docs site at localhost:4321/vindu (needs Node 2
 | `src/programs/module.rs` | `modules` section: programs defined in YAML module files (local, or a URL pinned by SHA-256 and cached in `%LOCALAPPDATA%\vindu\modules`), their options checked and turned into registry, JSON, INI, file and PowerShell resources. Not to be confused with `src/modules.rs` |
 | `src/state.rs` | State file: packages vindu installed, per config file, so they can be removed once dropped |
 | `src/programs/` | `programs` section, one file per program (`git.rs`, `windows_terminal.rs`); `gitconfig.rs` and `jsonc.rs` read and edit git config and JSON-with-comments files in place, keeping comments and formatting |
+| `src/media/` | `vindu media` and the `install` section. `install.rs`: config types; `unattend.rs`: `autounattend.xml`; `wim.rs`: editions in `install.wim`; `iso.rs`: attaching the ISO (virtual disk API) and writing the new one (IMAPI2); `specialize.rs`: `vindu setup --specialize`, run in Setup's specialize pass before any account exists (HKCU goes to the default user's `NTUSER.DAT`, loaded under `HKLM\vindu_USER`, which `registry.rs` redirects to while loaded); `setup.rs`: `vindu setup`, the first sign-ins (scheduled task, automatic sign-in, restarts). A resource says through `Resource::specialize` whether it can run there |
 | `src/effects.rs` | One-off actions after apply (live mouse update, Explorer and WSL restarts) |
 | `src/export.rs` | `vindu export`: writes a config from the machine's current state. Settings and tweaks are read generically (`settings::capture_option`): an option's value is the candidate (`true`/`false`, enum names, schema `examples`, or what its resources currently hold) whose resources all match. A text option with a strict format needs a `#[schemars(example = ...)]` to be exportable. |
 | `src/main.rs` | CLI (clap) and the plan/apply loop |
@@ -84,7 +90,8 @@ cd docs && npm run dev         # docs site at localhost:4321/vindu (needs Node 2
 ## Conventions
 
 - **Config layout:** the top level is `imports`, `packages`, `programs`,
-  `modules`, `settings`, `tweaks`, `services`, `registry` and `wsl`. Options with a page in Settings
+  `modules`, `settings`, `tweaks`, `services`, `registry`, `wsl` and
+  `install`. Options with a page in Settings
   go in `settings`; ones without (policies, boot and hardware behavior) go in
   `tweaks`, flat, as `tweaks.<option>`. A policy tweak turned back to the
   Windows default deletes the policy rather than writing the opposite value. Windows settings go under `settings.<area>.<option>`,

@@ -4,7 +4,8 @@
 //
 // Writes src/content/docs/reference/settings/<area>.md,
 // src/content/docs/reference/programs/<program>.mdx,
-// src/content/docs/reference/tweaks.mdx and src/content/docs/reference/wsl.mdx. Both are gitignored; `npm run dev` and
+// src/content/docs/reference/tweaks.mdx, src/content/docs/reference/wsl.mdx and
+// src/content/docs/reference/install.mdx. All are gitignored; `npm run dev` and
 // `npm run build` run this first.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -268,4 +269,20 @@ write(
   page({ title: "WSL", description: "The wsl section: distros, wsl.conf, apt packages, Docker, git, repos, scripts and .wslconfig.", body: wslBody.join("\n\n") }),
 );
 
-console.log(`reference: ${areas.length} settings pages, ${programs.length} program pages, tweaks.mdx and wsl.mdx`);
+// Install.
+const install = deref(nonNull(schema.properties.install));
+const installBody = [
+  inline(schema.properties.install.description),
+  "See [Installing Windows](/Vindu/guides/install-media/) for how to make the media and what happens when it boots.",
+  `\`\`\`yaml\n${exampleBlock(["install"])}\n\`\`\``,
+  "## `install`",
+  options(install, ["install"], { user: "[User options](#user-options)" }),
+  "## User options",
+  options(defs.User, ["install", "user"]),
+];
+write(
+  new URL("install.mdx", out),
+  page({ title: "Install", description: "The install section: how vindu media installs Windows.", body: installBody.join("\n\n") }),
+);
+
+console.log(`reference: ${areas.length} settings pages, ${programs.length} program pages, tweaks.mdx, wsl.mdx and install.mdx`);

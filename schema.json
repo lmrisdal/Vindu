@@ -11,6 +11,17 @@
         "type": "string"
       }
     },
+    "install": {
+      "description": "How `vindu media` installs Windows: the account, disk, edition and\nlanguage Setup uses without asking. `plan` and `apply` ignore it.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Install2"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "modules": {
       "description": "Programs defined in module files rather than in vindu, keyed by the\nprogram's name under `programs`. A path is relative to the config\nfile; a module on the web needs `url` and its `sha256`.",
       "type": "object",
@@ -433,6 +444,21 @@
         }
       ]
     },
+    "Disk": {
+      "description": "Which disk Windows is installed on.",
+      "oneOf": [
+        {
+          "description": "Setup asks, on its disk page.",
+          "type": "string",
+          "const": "choose"
+        },
+        {
+          "description": "Erase the first disk (disk 0) completely and install Windows on it,\nwithout asking. Everything on that disk is lost.",
+          "type": "string",
+          "const": "wipe"
+        }
+      ]
+    },
     "Distro": {
       "description": "`true` to install, or distro options.",
       "oneOf": [
@@ -591,6 +617,18 @@
       "additionalProperties": false,
       "required": [
         "enable"
+      ]
+    },
+    "Edition": {
+      "description": "A Windows edition. The media must have it.",
+      "type": "string",
+      "enum": [
+        "home",
+        "pro",
+        "proWorkstations",
+        "education",
+        "proEducation",
+        "enterprise"
       ]
     },
     "Explorer": {
@@ -1104,6 +1142,89 @@
     "Install": {
       "description": "`true` to install.",
       "const": true
+    },
+    "Install2": {
+      "description": "Installing Windows from media made with `vindu media`: the answer file\nthat lets Windows Setup run without questions. `plan` and `apply` ignore\nthis section.",
+      "type": "object",
+      "properties": {
+        "checkHardware": {
+          "description": "Whether Setup checks that the PC meets the Windows 11 requirements\n(TPM 2.0, Secure Boot, a supported processor, 4 GB of memory).\n`false` installs on PCs that don't. Default: `true`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "disk": {
+          "description": "Which disk Windows goes on. Default: `choose`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Disk"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "edition": {
+          "description": "The Windows edition to install. Default: `pro`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Edition"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "keyboard": {
+          "description": "Keyboard layout: a language tag for that language's usual layout, or\n`<language id>:<layout id>` such as `0409:00020409` for US\nInternational. Default: that of the PC making the media.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "nb-NO"
+          ]
+        },
+        "language": {
+          "description": "Display language, as a language tag. It must be on the install\nmedia. Default: the media's language.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "en-US"
+          ]
+        },
+        "locale": {
+          "description": "Regional format (dates, numbers, currency), as a language tag.\nDefault: that of the PC making the media.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "nb-NO"
+          ]
+        },
+        "timeZone": {
+          "description": "Time zone, by its Windows name (as `tzutil /l` lists it). Default:\nthat of the PC making the media.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "W. Europe Standard Time"
+          ]
+        },
+        "user": {
+          "description": "The account Setup creates. It is an administrator, and vindu signs\nin to it by itself until setup is finished.",
+          "$ref": "#/$defs/User"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "user"
+      ]
     },
     "Ipv6": {
       "oneOf": [
@@ -2977,6 +3098,16 @@
     "System": {
       "type": "object",
       "properties": {
+        "computerName": {
+          "description": "About: \"Rename this PC\". At most 15 letters, digits and hyphens, not\nonly digits. Takes effect after a restart; needs vindu to run as\nadministrator. Install media made with `vindu media` names the PC\nwith it during Setup; without it, Setup picks a random name.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "my-desktop"
+          ]
+        },
         "enableClipboardHistory": {
           "description": "Clipboard: \"Clipboard history\" (Win+V).",
           "type": [
@@ -3539,6 +3670,29 @@
       "required": [
         "url",
         "sha256"
+      ]
+    },
+    "User": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "The account name.",
+          "type": "string",
+          "examples": [
+            "alex"
+          ]
+        },
+        "password": {
+          "description": "The password. Leave it out and `vindu media` asks for it, so it\nisn't in the config file; `\"\"` makes an account without a password.\nIt is stored in the answer file on the media, which is not\nencryption: wipe the media once Windows is installed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
       ]
     },
     "WallpaperFit": {

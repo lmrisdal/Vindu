@@ -2,11 +2,13 @@
 //! Hyper-V and Windows Sandbox.
 //!
 //! The state is read from the registry, which needs no admin; changes go
-//! through the DISM API, which does.
+//! through the DISM API, which does. Windows only records a feature in the
+//! registry once something has changed it, so for one it hasn't recorded,
+//! DISM is asked, or without admin the feature counts as off.
 
 use std::ffi::c_void;
 
-use anyhow::{Context as _, Result};
+use anyhow::Result;
 use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::core::{BOOL, HRESULT, PCWSTR};
 
@@ -28,7 +30,22 @@ windows_link::link!("dismapi.dll" "system" fn DismShutdown() -> HRESULT);
 windows_link::link!("dismapi.dll" "system" fn DismOpenSession(imagepath : PCWSTR, windowsdirectory : PCWSTR, systemdrive : PCWSTR, session : *mut u32) -> HRESULT);
 windows_link::link!("dismapi.dll" "system" fn DismCloseSession(session : u32) -> HRESULT);
 windows_link::link!("dismapi.dll" "system" fn DismEnableFeature(session : u32, featurename : PCWSTR, identifier : PCWSTR, packageidentifier : i32, limitaccess : BOOL, sourcepaths : *const PCWSTR, sourcepathcount : u32, enableall : BOOL, cancelevent : HANDLE, progress : *const c_void, userdata : *const c_void) -> HRESULT);
+windows_link::link!("dismapi.dll" "system" fn DismGetFeatureInfo(session : u32, featurename : PCWSTR, identifier : PCWSTR, packageidentifier : i32, featureinfo : *mut *mut FeatureInfo) -> HRESULT);
+windows_link::link!("dismapi.dll" "system" fn DismDelete(dismstructure : *const c_void) -> HRESULT);
 windows_link::link!("dismapi.dll" "system" fn DismDisableFeature(session : u32, featurename : PCWSTR, packagename : PCWSTR, removepayload : BOOL, cancelevent : HANDLE, progress : *const c_void, userdata : *const c_void) -> HRESULT);
+
+/// `DISMAPI_E_UNKNOWN_FEATURE`.
+const UNKNOWN_FEATURE: HRESULT = 0x800F080C_u32 as HRESULT;
+/// `DismStateInstalled` and `DismStateInstallPending`.
+const INSTALLED: i32 = 4;
+const INSTALL_PENDING: i32 = 5;
+
+/// The start of `DismFeatureInfo` (packed to 1 byte in `dismapi.h`).
+#[repr(C, packed)]
+struct FeatureInfo {
+    _name: PCWSTR,
+    state: i32,
+}
 
 const RESTART: Effect = Effect::Note("Windows features take effect after Windows restarts.");
 
@@ -41,15 +58,37 @@ pub struct Feature {
 impl Feature {
     /// Whether the feature is turned on (or will be after a restart).
     fn current(&self) -> Result<bool> {
-        let key = windows_registry::LOCAL_MACHINE
-            .open(format!(r"{SELECTION}\{}", self.name))
-            .with_context(|| {
-                format!(
+        if let Ok(key) = windows_registry::LOCAL_MACHINE.open(format!(r"{SELECTION}\{}", self.name))
+        {
+            return Ok(key.get_u32("Selection").unwrap_or(0) != 0);
+        }
+        if !crate::elevate::is_elevated() {
+            return Ok(false);
+        }
+        let session = Session::open()?;
+        let name = wide(self.name);
+        let mut info: *mut FeatureInfo = std::ptr::null_mut();
+        // SAFETY: an open session, a NUL-terminated name and an out pointer
+        // that DISM fills and DismDelete frees.
+        unsafe {
+            let hr = DismGetFeatureInfo(
+                session.0,
+                name.as_ptr(),
+                std::ptr::null(),
+                PACKAGE_NONE,
+                &mut info,
+            );
+            if hr == UNKNOWN_FEATURE {
+                anyhow::bail!(
                     "Windows feature {} not found; it may not be available in this edition of Windows",
                     self.name
-                )
-            })?;
-        Ok(key.get_u32("Selection").unwrap_or(0) != 0)
+                );
+            }
+            check(hr, &format!("read Windows feature {}", self.name))?;
+            let state = std::ptr::read_unaligned(&raw const (*info).state);
+            DismDelete(info.cast());
+            Ok(matches!(state, INSTALLED | INSTALL_PENDING))
+        }
     }
 }
 
@@ -121,14 +160,18 @@ impl Resource for Feature {
     fn needs_admin(&self) -> bool {
         true
     }
+
+    fn specialize(&self) -> bool {
+        true
+    }
 }
 
 /// A DISM session on the running Windows, closed (and DISM shut down) on
 /// drop.
-struct Session(u32);
+pub(crate) struct Session(pub(crate) u32);
 
 impl Session {
-    fn open() -> Result<Session> {
+    pub(crate) fn open() -> Result<Session> {
         let null = std::ptr::null();
         // SAFETY: no log file or scratch folder: the defaults.
         check(
@@ -170,11 +213,16 @@ mod tests {
     #[test]
     fn reads_a_feature() {
         // Reading only. The result depends on the machine; an unknown
-        // feature is an error.
+        // feature is an error when DISM can be asked, and off otherwise.
         let feature = Feature {
             name: "NoSuchFeatureVindu",
             on: true,
         };
-        assert!(feature.check(&mut Context::default()).is_err());
+        let result = feature.check(&mut Context::default());
+        if crate::elevate::is_elevated() {
+            assert!(result.is_err());
+        } else {
+            assert!(matches!(result, Ok(Status::Change { .. })));
+        }
     }
 }

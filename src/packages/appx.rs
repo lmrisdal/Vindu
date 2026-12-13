@@ -10,7 +10,10 @@ use windows::ApplicationModel::{Package, PackageSignatureKind};
 use windows::Management::Deployment::{PackageManager, RemovalOptions};
 use windows::core::HSTRING;
 
+use crate::media::specialize;
 use crate::resource::{Context, Resource, Status};
+
+windows_link::link!("dismapi.dll" "system" fn DismRemoveProvisionedAppxPackage(session : u32, packagename : windows_sys::core::PCWSTR) -> windows_sys::core::HRESULT);
 
 /// One installed or provisioned package.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -130,12 +133,33 @@ impl App {
     }
 }
 
+impl App {
+    /// The full names of this app's provisioned packages, during the
+    /// specialize pass.
+    fn provisioned_early(&self) -> Vec<String> {
+        let prefix = format!("{}_", self.name.to_lowercase());
+        specialize::provisioned()
+            .into_iter()
+            .filter(|full| full.to_lowercase().starts_with(&prefix))
+            .collect()
+    }
+}
+
 impl Resource for App {
     fn label(&self) -> String {
         format!("package appx:{}", self.name)
     }
 
     fn check(&self, ctx: &mut Context) -> Result<Status> {
+        if specialize::active() {
+            return Ok(if self.provisioned_early().is_empty() {
+                Status::Ok
+            } else {
+                Status::Remove {
+                    what: "remove the provisioned copy".into(),
+                }
+            });
+        }
         let inventory = ctx.appx()?;
         let installed = inventory.installed(&self.name);
         let provisioned = inventory.provisioned(&self.name);
@@ -163,6 +187,16 @@ impl Resource for App {
     }
 
     fn apply(&self, ctx: &mut Context) -> Result<()> {
+        if specialize::active() {
+            let session = crate::features::Session::open()?;
+            for full in self.provisioned_early() {
+                let wide: Vec<u16> = full.encode_utf16().chain([0]).collect();
+                // SAFETY: an open session and a NUL-terminated name.
+                let hr = unsafe { DismRemoveProvisionedAppxPackage(session.0, wide.as_ptr()) };
+                crate::com::check(hr, &format!("remove {full}"))?;
+            }
+            return Ok(());
+        }
         let inventory = ctx.appx()?;
         let installed = self.removable(inventory.installed(&self.name))?.to_vec();
         let provisioned = self.removable(inventory.provisioned(&self.name))?.to_vec();
@@ -194,6 +228,11 @@ impl Resource for App {
     }
 
     fn needs_admin(&self) -> bool {
+        !self.install
+    }
+
+    fn specialize(&self) -> bool {
+        // Keeping an app is only checked, once there is a user.
         !self.install
     }
 }

@@ -5,6 +5,7 @@ use anyhow::{Context as _, Result, bail};
 use windows_sys::Win32::Storage::FileSystem::DELETE;
 
 use crate::config::RegistryData;
+use crate::media::specialize;
 use crate::resource::{Context, Effect, Resource, Status};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +31,38 @@ impl Hive {
             Hive::LocalMachine => windows_registry::LOCAL_MACHINE,
             Hive::Users => windows_registry::USERS,
         }
+    }
+
+    /// Where `path` really is: in this hive, or during Windows Setup's
+    /// specialize pass, where `specialize::map` says (HKCU is then the
+    /// default user's registry file).
+    fn locate(self, path: &str) -> Result<(&'static windows_registry::Key, String)> {
+        if specialize::active() {
+            let (hive, path) = specialize::map(self, path).with_context(|| {
+                format!(
+                    "{}\\{path} can't be changed before any account exists",
+                    self.short()
+                )
+            })?;
+            return Ok((hive.key(), path));
+        }
+        Ok((self.key(), path.to_string()))
+    }
+
+    fn open(self, path: &str) -> Result<windows_registry::Key> {
+        let (root, path) = self.locate(path)?;
+        Ok(root.open(&path)?)
+    }
+
+    fn create(self, path: &str) -> Result<windows_registry::Key> {
+        let (root, path) = self.locate(path)?;
+        root.create(&path)
+            .with_context(|| format!("could not open {}\\{path}", self.short()))
+    }
+
+    /// Whether a resource writing to `path` can run in the specialize pass.
+    fn specialize(self, path: &str) -> bool {
+        specialize::map(self, path).is_some()
     }
 
     /// Whether writing to `path` in this hive needs administrator rights.
@@ -90,7 +123,7 @@ impl RegistryValue {
     }
 
     fn read(&self) -> Option<RegistryData> {
-        let key = self.hive.key().open(&self.path).ok()?;
+        let key = self.hive.open(&self.path).ok()?;
         // Read with the type we want; fall back to the other so a wrong type
         // shows up as a change instead of as "missing".
         let as_dword = || key.get_u32(&self.name).ok().map(RegistryData::Dword);
@@ -129,11 +162,7 @@ impl Resource for RegistryValue {
     }
 
     fn apply(&self, _ctx: &mut Context) -> Result<()> {
-        let key = self
-            .hive
-            .key()
-            .create(&self.path)
-            .with_context(|| format!("could not open {}\\{}", self.hive.short(), self.path))?;
+        let key = self.hive.create(&self.path)?;
         match &self.value {
             RegistryData::Dword(n) => key.set_u32(&self.name, *n)?,
             RegistryData::String(s) => key.set_string(&self.name, s)?,
@@ -148,6 +177,10 @@ impl Resource for RegistryValue {
 
     fn needs_admin(&self) -> bool {
         self.hive.needs_admin(&self.path)
+    }
+
+    fn specialize(&self) -> bool {
+        self.hive.specialize(&self.path)
     }
 }
 
@@ -184,7 +217,7 @@ impl RegistryAbsent {
 
     /// What is there now, as the plan shows it, or `None` if nothing is.
     fn current(&self) -> Option<String> {
-        let key = self.hive.key().open(&self.path).ok()?;
+        let key = self.hive.open(&self.path).ok()?;
         let Some(name) = &self.name else {
             return Some("present".to_string());
         };
@@ -223,20 +256,14 @@ impl Resource for RegistryAbsent {
         let context = || format!("could not delete {}", self.label());
         match &self.name {
             Some(name) => {
-                let key = self
-                    .hive
-                    .key()
-                    .options()
-                    .write()
-                    .open(&self.path)
-                    .with_context(context)?;
+                let (root, path) = self.hive.locate(&self.path)?;
+                let key = root.options().write().open(&path).with_context(context)?;
                 key.remove_value(name).with_context(context)?;
             }
             None => {
-                let (parent, leaf) = self.path.rsplit_once('\\').unwrap_or(("", &self.path));
-                let parent = self
-                    .hive
-                    .key()
+                let (root, path) = self.hive.locate(&self.path)?;
+                let (parent, leaf) = path.rsplit_once('\\').unwrap_or(("", &path));
+                let parent = root
                     .options()
                     .read()
                     .write()
@@ -256,6 +283,10 @@ impl Resource for RegistryAbsent {
 
     fn needs_admin(&self) -> bool {
         self.hive.needs_admin(&self.path)
+    }
+
+    fn specialize(&self) -> bool {
+        self.hive.specialize(&self.path)
     }
 }
 
@@ -296,7 +327,7 @@ impl RegistryBits {
     }
 
     fn read(&self) -> Option<u32> {
-        let key = self.hive.key().open(&self.path).ok()?;
+        let key = self.hive.open(&self.path).ok()?;
         if self.text {
             return key.get_string(&self.name).ok()?.trim().parse().ok();
         }
@@ -328,11 +359,7 @@ impl Resource for RegistryBits {
     }
 
     fn apply(&self, _ctx: &mut Context) -> Result<()> {
-        let key = self
-            .hive
-            .key()
-            .create(&self.path)
-            .with_context(|| format!("could not open {}\\{}", self.hive.short(), self.path))?;
+        let key = self.hive.create(&self.path)?;
         let value = (self.read().unwrap_or(0) & !self.mask) | self.bits;
         if self.text {
             key.set_string(&self.name, value.to_string())?;
@@ -348,6 +375,10 @@ impl Resource for RegistryBits {
 
     fn needs_admin(&self) -> bool {
         self.hive.needs_admin(&self.path)
+    }
+
+    fn specialize(&self) -> bool {
+        self.hive.specialize(&self.path)
     }
 }
 

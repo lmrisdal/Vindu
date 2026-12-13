@@ -49,6 +49,25 @@ elevated, with the output in the same console. Say no and it goes on without,
 and those changes fail. If your account isn't an administrator, Vindu doesn't
 ask, since UAC would sign in as another user and change that user's settings.
 
+## `vindu media`
+
+Makes Windows install media from an official Windows 11 ISO. It installs Windows without asking
+anything, as the config's `install` section says. Setup applies the config's settings before the
+first sign-in, and the rest of the config at the first sign-in. See
+[Installing Windows](/Vindu/guides/install-media/).
+
+| Option                | Description                                                                                      |
+| --------------------- | ------------------------------------------------------------------------------------------------ |
+| `-c, --config <file>` | Config file to use. Default: `vindu.yaml`, or the `VINDU_CONFIG` environment variable.           |
+| `--iso <file>`        | An official Windows 11 ISO, from Microsoft's download page.                                      |
+| `-o, --output <file>` | The ISO to write. Must not exist yet.                                                            |
+| `--dry-run`           | Only print the answer file (`autounattend.xml`).                                                 |
+| `--product-key <key>` | The Windows product key. Default: the edition's generic key, which installs Windows without activating it; a PC with a digital licence activates once online. |
+
+It needs administrator rights, to attach the ISO, and asks for them through UAC. While it
+works, it copies the ISO's files (about 10 GB) to a `vindu-media` folder next to the Windows
+ISO, and deletes that folder when done.
+
 ## `vindu forget`
 
 Forgets that Vindu installed these packages, so removing them from the config leaves them

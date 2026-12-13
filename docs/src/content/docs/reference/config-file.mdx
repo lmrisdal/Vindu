@@ -3,7 +3,7 @@ title: Config File
 description: The top-level sections of vindu.yaml.
 ---
 
-A config file has eight top-level sections, all optional:
+A config file has ten top-level sections, all optional:
 
 ```yaml
 imports: [] # other config files to merge in
@@ -15,6 +15,7 @@ tweaks: {} # changes without a page in Settings
 services: {} # startup type of Windows services
 registry: {} # raw registry values
 wsl: {} # Windows Subsystem for Linux
+install: {} # how `vindu media` installs Windows
 ```
 
 Unknown keys anywhere in the file are an error, so typos are caught before anything changes.
@@ -449,4 +450,17 @@ wsl:
   defaultDistro: Ubuntu-24.04
   config:
     memory: 8GB
+```
+
+## `install`
+
+How [`vindu media`](/Vindu/guides/install-media/) installs Windows: the account, disk, edition,
+language and time zone that Windows Setup uses without asking. `plan` and `apply` ignore it. See the
+[Install reference](/Vindu/reference/install/) for every option.
+
+```yaml
+install:
+  user:
+    name: alex
+  disk: wipe
 ```

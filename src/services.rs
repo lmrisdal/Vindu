@@ -130,6 +130,10 @@ impl Resource for Service {
     fn needs_admin(&self) -> bool {
         true
     }
+
+    fn specialize(&self) -> bool {
+        true
+    }
 }
 
 /// Stops a running service and starts it again, so it rereads its settings.

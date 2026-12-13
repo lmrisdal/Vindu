@@ -33,6 +33,7 @@ export default defineConfig({
           items: [
             { label: "Splitting the Config", slug: "guides/splitting-config" },
             { label: "Setting Up WSL", slug: "guides/wsl" },
+            { label: "Installing Windows", slug: "guides/install-media" },
             { label: "Writing a Module", slug: "guides/modules" },
           ],
         },
@@ -45,6 +46,7 @@ export default defineConfig({
             { label: "Programs", collapsed: false, autogenerate: { directory: "reference/programs" } },
             { label: "Tweaks", slug: "reference/tweaks" },
             { label: "WSL", slug: "reference/wsl" },
+            { label: "Install", slug: "reference/install" },
           ],
         },
       ],

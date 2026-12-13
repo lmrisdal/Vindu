@@ -1,0 +1,90 @@
+---
+title: Installing Windows
+description: Make install media that installs Windows without questions and sets the PC up from your config.
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+`vindu media` turns an official Windows 11 ISO into one that installs and sets up a PC without
+anyone at the keyboard. Boot the PC from it and come back to a finished desktop: Windows installed
+with your account, your settings in place, your apps installed and WSL set up.
+
+It uses the same config as `vindu apply`, plus an `install` section that says how Windows is
+installed:
+
+```yaml
+install:
+  user:
+    name: alex
+  disk: wipe
+  edition: pro
+```
+
+The PC's name comes from `settings.system.computerName`; without it, Setup picks a random name.
+
+See the [Install reference](/Vindu/reference/install/) for every option. Language, regional format,
+keyboard and time zone default to those of the PC you make the media on.
+
+## Making the media
+
+<Steps>
+
+1. Download the Windows 11 ISO from [Microsoft's download page](https://www.microsoft.com/software-download/windows11).
+
+2. Look at the answer file vindu will write:
+
+   ```
+   vindu media --dry-run
+   ```
+
+3. Make the ISO. This asks for administrator rights, and for the account's password unless the
+   config has one. It needs about 10 GB of free space and takes a few minutes.
+
+   ```
+   vindu media --iso Win11_25H2_English_x64.iso -o my-desktop.iso
+   ```
+
+   Windows installs without activating unless you add `--product-key XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`.
+   A PC with a digital licence activates by itself once it is online.
+
+4. Boot a PC or a virtual machine from the ISO, or write it to a USB stick with
+   [Rufus](https://rufus.ie/) and boot from that. Booting from the ISO shows "Press any key to boot
+   from CD or DVD"; press a key. That is the only key press.
+
+</Steps>
+
+<Aside type="caution">
+With `disk: wipe`, the media erases the first disk of the PC it boots on without asking. Boot it
+only on the PC you mean to install.
+</Aside>
+
+## What happens
+
+1. **Windows Setup** reads `autounattend.xml` from the media. It skips every question: language,
+   edition, product key, licence, disk (with `disk: wipe`), Microsoft account, privacy questions.
+   It creates your account as an administrator.
+2. **Before any account exists**, while Setup shows "Getting ready", vindu applies your
+   `settings`, `tweaks`, `services` and `registry` sections, turns Windows features on or off and
+   removes the app packages you set to `false`. Per-user settings go into the profile every new
+   account starts from, so the first desktop already looks right.
+3. **At the first sign-in**, Windows signs in to your account by itself and installs vindu
+   (into `%LOCALAPPDATA%\Programs\vindu`, on your PATH) with your config folder
+   (into `%USERPROFILE%\vindu`). A window shows `vindu apply` installing your apps, setting up WSL
+   and changing anything Windows set back during its own first sign-in.
+4. **Restarts** happen by themselves when a change needs one, such as turning on WSL. Windows signs
+   in again and vindu carries on.
+5. **When nothing is left to change**, vindu turns automatic sign-in off, deletes the password
+   Windows stored for it and removes its scheduled task. If changes keep failing, it stops after
+   five sign-ins and leaves its log on the desktop.
+
+From then on it's an ordinary vindu install: edit `%USERPROFILE%\vindu\vindu.yaml` and run
+`vindu apply`.
+
+## Things to know
+
+- The account password is stored in the answer file on the media, which is not encryption. Delete
+  the ISO and wipe any USB stick made from it once Windows is installed.
+- `disk: wipe` lays out the disk for UEFI. For a Hyper-V virtual machine, use generation 2.
+- Wi-Fi isn't set up by the media: on a PC without a cable, Setup asks for the network.
+- The whole folder the config file is in goes onto the media, except hidden files and folders
+  such as `.git`. Keep imported files inside that folder.

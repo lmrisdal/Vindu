@@ -291,6 +291,7 @@ settings:
     playStartupSound: true # HKLM, needs admin; default: true
     communicationsActivity: reduceBy80 # muteOthers, reduceBy80, reduceBy50 or doNothing; default: reduceBy80
   system:
+    computerName: my-desktop # needs a restart; install media without it gets a random name
     enableClipboardHistory: false # default: false
     syncClipboardAcrossDevices: false # default: false
     enableStorageSense: false # default: false
@@ -437,3 +438,17 @@ wsl:
     enableLocalhostForwarding: true # NAT mode only; default: true
     enableGuiApplications: true # default: true
     enableNestedVirtualization: true # default: true
+
+# How `vindu media` installs Windows. Setup asks nothing; plan and apply
+# ignore this section.
+install:
+  user:
+    name: alex # an administrator; vindu signs in to it by itself until setup is done
+    # password: "" # leave out to be asked when the media is made; "" for no password
+  disk: choose # wipe erases disk 0 and installs there without asking; default: choose
+  edition: pro # home, pro, proWorkstations, education, proEducation or enterprise; default: pro
+  language: en-US # must be the media's language; default: the media's language
+  locale: nb-NO # regional format; default: the PC making the media
+  keyboard: nb-NO # default: the PC making the media
+  timeZone: W. Europe Standard Time # as `tzutil /l` lists it; default: the PC making the media
+  checkHardware: true # false installs on PCs without TPM 2.0, Secure Boot or a supported processor; default: true
