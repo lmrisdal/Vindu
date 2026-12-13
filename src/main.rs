@@ -9,6 +9,7 @@ mod export;
 mod features;
 mod files;
 mod formats;
+mod group_policy;
 mod http;
 mod media;
 mod modules;

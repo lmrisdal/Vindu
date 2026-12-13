@@ -24,7 +24,10 @@ windows = { version = "0.101.0", features = [
     # IMAPI2, to write install media ISOs (`vindu media`).
     "Win32_Storage_Imapi",
     "Win32_System_Com",
+    # Local Group Policy, for policies Windows guards in the registry.
+    "Win32_System_GroupPolicy",
     "Win32_System_Ole",
+    "Win32_System_Registry",
     "Win32_System_Variant",
     # Task Scheduler, for the first sign-in after install.
     "Win32_System_TaskScheduler",

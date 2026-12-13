@@ -387,14 +387,13 @@ fn tweak_resources(t: &Tweaks, out: &mut Resources) -> Result<()> {
         )?;
     }
     if let Some(on) = t.enable_widgets {
-        policy(
-            out,
-            on,
+        // Windows blocks writing this one to the registry directly.
+        out.push(Box::new(crate::group_policy::MachinePolicy::new(
             r"HKLM\SOFTWARE\Policies\Microsoft\Dsh",
             "AllowNewsAndInterests",
-            0,
+            (!on).then_some(0),
             &explorer,
-        )?;
+        )?));
     }
     if let Some(on) = t.taskbar_click_opens_last_window {
         dword(
