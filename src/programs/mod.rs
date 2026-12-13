@@ -13,6 +13,7 @@ pub mod gitconfig;
 pub mod jsonc;
 pub mod module;
 pub mod onedrive;
+pub mod tailscale;
 pub mod windows_terminal;
 
 use std::borrow::Cow;
@@ -41,6 +42,8 @@ pub struct Programs {
     pub git: Option<git::Git>,
     /// Removes Microsoft OneDrive, which comes with Windows, or installs it again.
     pub onedrive: Option<onedrive::OneDrive>,
+    /// Installs Tailscale and sets the preferences in its menu.
+    pub tailscale: Option<tailscale::Tailscale>,
     /// Installs Windows Terminal and sets its options in `settings.json`.
     pub windows_terminal: Option<windows_terminal::WindowsTerminal>,
     /// Programs defined by modules, checked against their module.
@@ -138,6 +141,9 @@ pub fn resources(
     }
     if let Some(onedrive) = &programs.onedrive {
         onedrive::resources(onedrive, packages);
+    }
+    if let Some(tailscale) = &programs.tailscale {
+        tailscale::resources(tailscale, packages, out)?;
     }
     if let Some(terminal) = &programs.windows_terminal {
         windows_terminal::resources(terminal, packages, out)?;

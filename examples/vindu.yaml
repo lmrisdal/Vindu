@@ -74,6 +74,19 @@ programs:
       url.git@github.com:.insteadOf: https://github.com/
   onedrive:
     enable: false # false removes OneDrive, keeping the OneDrive folder; true installs it again
+  tailscale: # signing in is left to you
+    enable: true
+    package: winget:Tailscale.Tailscale # or none; default: winget:Tailscale.Tailscale
+    loginServer: https://headscale.example.com # e.g. a Headscale server; needs admin; "" for Tailscale's own
+    useTailscaleSubnets: true # default: true
+    useTailscaleDns: true # default: true
+    exitNode: "" # by machine name or Tailscale IP; "" for none; default: ""
+    allowLocalNetworkAccess: false # while using an exit node; default: false
+    runExitNode: false # default: false
+    allowIncomingConnections: true # default: true
+    runUnattended: false # stay connected after signing out of Windows; default: false
+    autoUpdate: false # default: false
+    hostname: "" # "" for the Windows computer name; default: ""
   windowsTerminal: # its settings need Terminal to have been started once
     enable: true
     package: winget:Microsoft.WindowsTerminal # or scoop:extras/windows-terminal, or none; default: winget:Microsoft.WindowsTerminal

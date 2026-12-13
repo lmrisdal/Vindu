@@ -2580,6 +2580,17 @@
             }
           ]
         },
+        "tailscale": {
+          "description": "Installs Tailscale and sets the preferences in its menu.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tailscale"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "windowsTerminal": {
           "description": "Installs Windows Terminal and sets its options in `settings.json`.",
           "anyOf": [
@@ -3427,6 +3438,100 @@
         }
       },
       "additionalProperties": false
+    },
+    "Tailscale": {
+      "type": "object",
+      "properties": {
+        "allowIncomingConnections": {
+          "description": "\"Allow incoming connections\" from other machines in the tailnet.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "allowLocalNetworkAccess": {
+          "description": "\"Allow local network access\" while using an exit node.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "autoUpdate": {
+          "description": "Install Tailscale updates automatically.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enable": {
+          "description": "`true` installs Tailscale and manages the settings below. `false`\nuninstalls it.",
+          "type": "boolean"
+        },
+        "exitNode": {
+          "description": "\"Exit node\": send internet traffic through this machine, by its name\nor Tailscale IP, e.g. `homeserver`; empty for none. Needs you to be\nsigned in.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hostname": {
+          "description": "This machine's name in the tailnet; empty for the Windows computer\nname.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "loginServer": {
+          "description": "The coordination server to sign in to, e.g.\n`https://headscale.example.com` for a Headscale server. Set as\nTailscale's `LoginURL` policy, which needs admin and can't be changed\nin the app; it is used the next time you sign in. Empty removes the\npolicy, going back to Tailscale's own server.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "package": {
+          "description": "The package to install Tailscale from, or `none` to only manage its\nsettings. Default: `winget:Tailscale.Tailscale`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Package"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "runExitNode": {
+          "description": "\"Run exit node\": offer this machine as an exit node for the tailnet.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "runUnattended": {
+          "description": "\"Run unattended\": stay connected after you sign out of Windows.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "useTailscaleDns": {
+          "description": "\"Use Tailscale DNS settings\": use the tailnet's DNS settings,\nMagicDNS included.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "useTailscaleSubnets": {
+          "description": "\"Use Tailscale subnets\": reach the subnets other machines in the\ntailnet advertise.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "enable"
+      ]
     },
     "Task": {
       "description": "A task in Task Scheduler. It runs as you, only while you are signed in,\non battery too, and is never stopped for running long.",
