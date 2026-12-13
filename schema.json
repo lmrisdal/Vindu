@@ -220,6 +220,106 @@
         }
       ]
     },
+    "AltSnap": {
+      "type": "object",
+      "properties": {
+        "aeroSnap": {
+          "description": "\"Mimic Aero Snap\": drag a window to a side or corner of the screen\nto snap it there.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "autoSnap": {
+          "description": "\"Automatically snap to\": what a dragged window snaps to without\nholding Shift.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AutoSnap"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "enable": {
+          "description": "`true` installs AltSnap and manages the settings below. `false`\nuninstalls it and leaves `AltSnap.ini` alone.",
+          "type": "boolean"
+        },
+        "extraSettings": {
+          "description": "Any other setting in `AltSnap.ini`, keyed by `<section>.<key>`, e.g.\n`Advanced.SnapThreshold` or `Input.MMBB`. `true` and `false` are\nwritten as `1` and `0`.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/IniValue"
+          }
+        },
+        "focusWhenDragging": {
+          "description": "\"Focus windows when dragging\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hotkeys": {
+          "description": "\"Hotkeys\": the keys to hold to move and resize windows with the\nmouse.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Hotkey"
+          }
+        },
+        "mouse": {
+          "description": "\"Mouse actions\": what each mouse button does while a hotkey is held.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Mouse"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "package": {
+          "description": "The package to install AltSnap from, e.g. `scoop:extras/altsnap`\n(needs `packages.scoop.enable: true` and the `extras` bucket in\n`packages.scoop.buckets`), or `none` to only manage its settings.\nDefault: `winget:AltSnap.AltSnap`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Package"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "processBlacklist": {
+          "description": "\"Process blacklist\": programs AltSnap leaves alone, by file name,\ne.g. `mstsc.exe`. `true` adds one to the list, `false` takes it off;\nthe others on the list stay.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "default": {}
+        },
+        "resizeAll": {
+          "description": "\"Resize all windows\", including those without borders.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "windowBlacklist": {
+          "description": "\"Blacklist\": windows AltSnap leaves alone, as `title|class` (`*`\nmatches any), e.g. `*|Progman`. `true` adds one to the list, `false`\ntakes it off; the others on the list stay.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "default": {}
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "enable"
+      ]
+    },
     "AppTabs": {
       "description": "How many app tabs Alt+Tab and snap show next to open windows.",
       "oneOf": [
@@ -261,6 +361,30 @@
           "description": "Drop cached memory at once after the VM has been idle.",
           "type": "string",
           "const": "dropCache"
+        }
+      ]
+    },
+    "AutoSnap": {
+      "oneOf": [
+        {
+          "description": "Only snap while holding Shift.",
+          "type": "string",
+          "const": "off"
+        },
+        {
+          "description": "The screen's edges and the taskbar.",
+          "type": "string",
+          "const": "screen"
+        },
+        {
+          "description": "Also the outside edges of other windows.",
+          "type": "string",
+          "const": "outsideWindows"
+        },
+        {
+          "description": "Also the inside edges of other windows.",
+          "type": "string",
+          "const": "insideWindows"
         }
       ]
     },
@@ -1115,6 +1239,20 @@
       "additionalProperties": false
     },
     "Hotkey": {
+      "description": "A key that can turn on moving and resizing.",
+      "type": "string",
+      "enum": [
+        "leftShift",
+        "rightShift",
+        "leftCtrl",
+        "rightCtrl",
+        "leftAlt",
+        "rightAlt",
+        "leftWin",
+        "rightWin"
+      ]
+    },
+    "Hotkey2": {
       "description": "A hot key for switching input languages or keyboard layouts.",
       "oneOf": [
         {
@@ -1136,6 +1274,21 @@
           "description": "Not assigned.",
           "type": "string",
           "const": "none"
+        }
+      ]
+    },
+    "IniValue": {
+      "description": "A value in `AltSnap.ini`: text, a number or a boolean.",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "integer",
+          "format": "int64"
+        },
+        {
+          "type": "string"
         }
       ]
     },
@@ -1277,7 +1430,7 @@
           "description": "Input language hot keys > \"Between input languages\".",
           "anyOf": [
             {
-              "$ref": "#/$defs/Hotkey"
+              "$ref": "#/$defs/Hotkey2"
             },
             {
               "type": "null"
@@ -1288,7 +1441,7 @@
           "description": "Input language hot keys > \"Switch Keyboard Layout\" (between layouts of\nthe same language). Must differ from `inputLanguageHotkey`.",
           "anyOf": [
             {
-              "$ref": "#/$defs/Hotkey"
+              "$ref": "#/$defs/Hotkey2"
             },
             {
               "type": "null"
@@ -1448,6 +1601,55 @@
       ]
     },
     "Mouse": {
+      "description": "The action for each mouse button, by its name in `AltSnap.ini`:\n`Nothing`, `Move`, `Resize`, `Menu`, `Minimize`, `Maximize`, `Center`,\n`AlwaysOnTop`, `Close`, `Lower`, `Borderless`, `Kill`, `Roll`,\n`MaximizeHV`, `MinAllOther`, `SideSnap` or `AltTabList`; for the scroll\nwheel also `AltTab`, `Volume`, `Transparency`, `Zoom` or `HScroll`.",
+      "type": "object",
+      "properties": {
+        "button4": {
+          "description": "\"Mouse button 4\". Default: `Nothing`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "button5": {
+          "description": "\"Mouse button 5\". Default: `Nothing`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "left": {
+          "description": "\"Left mouse button\". Default: `Move`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "middle": {
+          "description": "\"Middle mouse button\". Default: `Menu`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "right": {
+          "description": "\"Right mouse button\". Default: `Resize`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scroll": {
+          "description": "\"Scroll wheel\". Default: `Nothing`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Mouse2": {
       "type": "object",
       "properties": {
         "acceleration": {
@@ -2323,6 +2525,17 @@
       "description": "Apps that vindu installs and configures, keyed by program: the built-in\nones, and any defined by a module in `modules`.",
       "type": "object",
       "properties": {
+        "altsnap": {
+          "description": "Installs AltSnap, which moves and resizes windows by dragging\nanywhere in them while holding Alt, and sets its options in\n`AltSnap.ini`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AltSnap"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "edge": {
           "description": "Removes Microsoft Edge, which comes with Windows, or installs it again.",
           "anyOf": [
@@ -2683,7 +2896,7 @@
           "description": "Mouse settings.",
           "anyOf": [
             {
-              "$ref": "#/$defs/Mouse"
+              "$ref": "#/$defs/Mouse2"
             },
             {
               "type": "null"

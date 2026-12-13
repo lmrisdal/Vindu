@@ -6,6 +6,7 @@
 //! de-duplicated and removed (when the program leaves the config) the same
 //! way as anything in `packages`; its own settings come after it.
 
+pub mod altsnap;
 pub mod edge;
 pub mod git;
 pub mod gitconfig;
@@ -30,6 +31,10 @@ use crate::resource::Resource;
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Programs {
+    /// Installs AltSnap, which moves and resizes windows by dragging
+    /// anywhere in them while holding Alt, and sets its options in
+    /// `AltSnap.ini`.
+    pub altsnap: Option<altsnap::AltSnap>,
     /// Removes Microsoft Edge, which comes with Windows, or installs it again.
     pub edge: Option<edge::Edge>,
     /// Installs Git and sets its global settings in `~/.gitconfig`.
@@ -122,6 +127,9 @@ pub fn resources(
     packages: &mut Vec<Wanted>,
     out: &mut Vec<Box<dyn Resource>>,
 ) -> Result<()> {
+    if let Some(altsnap) = &programs.altsnap {
+        altsnap::resources(altsnap, packages, out)?;
+    }
     if let Some(edge) = &programs.edge {
         edge::resources(edge, packages);
     }

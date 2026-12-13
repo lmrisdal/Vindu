@@ -40,6 +40,27 @@ packages:
 # and manages its settings; false uninstalls it. Dropping a program that vindu
 # installed uninstalls it too.
 programs:
+  altsnap: # a running AltSnap reloads its settings after a change
+    enable: true
+    package: winget:AltSnap.AltSnap # or scoop:extras/altsnap, or none; default: winget:AltSnap.AltSnap
+    focusWhenDragging: false # default: false
+    aeroSnap: true # default: true
+    autoSnap: outsideWindows # off, screen, outsideWindows or insideWindows; default: outsideWindows
+    resizeAll: true # default: true
+    hotkeys: [leftAlt, rightAlt] # leftAlt, rightAlt, leftWin, rightWin, leftCtrl, rightCtrl, leftShift, rightShift; default: [leftAlt, rightAlt]
+    mouse: # actions by their name in AltSnap.ini
+      left: Move # default: Move
+      middle: Menu # default: Menu
+      right: Resize # default: Resize
+      button4: Nothing # default: Nothing
+      button5: Nothing # default: Nothing
+      scroll: Nothing # default: Nothing
+    processBlacklist: # true adds a program to the list, false takes it off
+      mstsc.exe: true
+    windowBlacklist: # title|class, * matches any; true adds, false takes off
+      "*|Progman": true
+    extraSettings: # any other setting, by <section>.<key> in AltSnap.ini
+      Advanced.SnapThreshold: 20
   edge:
     enable: false # false removes Edge with its own uninstaller (needs admin), true installs it again
   git:
