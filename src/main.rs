@@ -78,9 +78,7 @@ enum Cmd {
         #[arg(short, long, env = "VINDU_CONFIG", default_value = "vindu.yaml")]
         config: PathBuf,
     },
-    /// Write a config that matches this machine as it is now: everything,
-    /// or one section (`settings`, `settings.<area>`, `tweaks`, `packages`,
-    /// `packages.<manager>`, `wsl`). Only reads.
+    /// Write a config that matches the current machine.
     Export {
         /// Section to export, e.g. `settings.explorer`. Everything if left
         /// out.
