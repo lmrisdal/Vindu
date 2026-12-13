@@ -202,35 +202,69 @@ mobile-starlight-toc summary {
   opacity: 0.85;
 }
 
-/* Front page: two-column config and plan output */
-.home-grid {
+/* Front page: config and plan output side by side, same height */
+.home-demo {
   display: grid;
   grid-template-columns: 1fr;
   gap: 1rem;
 }
 @media (min-width: 50rem) {
-  .home-grid {
+  .home-demo {
     grid-template-columns: 1fr 1fr;
   }
 }
-.home-grid > * {
+.home-demo > * {
   margin-top: 0 !important;
   min-width: 0;
 }
+.home-demo .expressive-code,
+.home-demo .expressive-code figure.frame {
+  height: 100%;
+}
+.home-demo .expressive-code figure.frame {
+  display: flex;
+  flex-direction: column;
+}
+.home-demo .expressive-code figure.frame > pre {
+  flex: 1;
+}
+
+/* Front page: feature cards, two by two */
 .home-features {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-  gap: 0.75rem 1.5rem;
-  margin-top: 1.5rem !important;
-  font-size: 0.925rem;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+  margin-top: 2.5rem !important;
+}
+@media (min-width: 40rem) {
+  .home-features {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.home-features > div {
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--sl-color-hairline);
+  border-radius: 0.5rem;
+}
+.home-features h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--sl-color-white);
 }
 .home-features p {
-  margin: 0 !important;
+  margin: 0;
+  font-size: 0.925rem;
+  line-height: 1.6;
   color: var(--sl-color-gray-2);
 }
-.home-features strong {
-  display: block;
-  color: var(--sl-color-white);
+.home-features code {
+  font-size: 0.85em;
+}
+
+/* Front page: quick start */
+.sl-markdown-content .home-demo ~ h2 {
+  margin-top: 3rem;
 }
 
 /* Header icons */
@@ -239,23 +273,4 @@ mobile-starlight-toc summary {
 }
 .social-icons a:hover {
   color: var(--sl-color-white);
-}
-
-/* Buttons in page content, e.g. the download button */
-.sl-markdown-content .sl-link-button {
-  border-radius: 0.5rem;
-  font-size: 0.95rem;
-  padding: 0.45rem 1rem;
-  gap: 0.4rem;
-}
-.sl-markdown-content .sl-link-button.primary {
-  background-color: var(--sl-color-white);
-  border-color: var(--sl-color-white);
-  color: var(--sl-color-black);
-}
-.sl-markdown-content .sl-link-button.primary:hover {
-  opacity: 0.85;
-}
-.sl-steps > li > .sl-link-button:first-child {
-  margin-top: 0;
 }
