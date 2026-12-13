@@ -72,11 +72,16 @@ pub struct Config {
     pub files: BTreeMap<String, crate::files::File>,
 
     /// Raw registry values, for anything without an option in `settings`.
-    /// Keyed by key path (`HKCU\...`, `HKLM\...` or `HKU\...`), then by
-    /// value name.
-    /// A number is written as REG_DWORD, text as REG_SZ.
+    /// Keyed by the value's path: the key path (`HKCU\...`, `HKLM\...` or
+    /// `HKU\...`) and then the value name, such as
+    /// `HKCU\Control Panel\Desktop\MenuShowDelay`; a path ending in `\` is
+    /// the key's default value.
+    /// A number is written as REG_DWORD, text as REG_SZ and a list of text as
+    /// REG_MULTI_SZ. For any type, give its name and the data under it:
+    /// `REG_DWORD`, `REG_QWORD`, `REG_SZ`, `REG_EXPAND_SZ`, `REG_MULTI_SZ` or
+    /// `REG_BINARY` (hex bytes such as `01 00 ff`).
     #[serde(default)]
-    pub registry: BTreeMap<String, BTreeMap<String, RegistryData>>,
+    pub registry: BTreeMap<String, RegistryData>,
 
     /// Windows Subsystem for Linux: installs WSL, its distros, and its
     /// settings.
@@ -97,25 +102,164 @@ pub enum Import {
     Url(crate::modules::UrlSource),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
-#[serde(untagged)]
+/// A registry value with its type.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "RegistryInput")]
 pub enum RegistryData {
     Dword(u32),
-    String(String),
-    /// REG_QWORD, for settings that need it. Not offered in `registry`.
-    #[serde(skip)]
-    #[schemars(skip)]
     Qword(u64),
+    String(String),
+    ExpandString(String),
+    MultiString(Vec<String>),
+    Binary(Vec<u8>),
+}
+
+impl RegistryData {
+    /// The type as Windows names it, and as written in the config.
+    pub fn type_name(&self) -> &'static str {
+        match self {
+            RegistryData::Dword(_) => "REG_DWORD",
+            RegistryData::Qword(_) => "REG_QWORD",
+            RegistryData::String(_) => "REG_SZ",
+            RegistryData::ExpandString(_) => "REG_EXPAND_SZ",
+            RegistryData::MultiString(_) => "REG_MULTI_SZ",
+            RegistryData::Binary(_) => "REG_BINARY",
+        }
+    }
 }
 
 impl fmt::Display for RegistryData {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             RegistryData::Dword(n) => write!(f, "{n}"),
-            RegistryData::String(s) => write!(f, "\"{s}\""),
             RegistryData::Qword(n) => write!(f, "{n}"),
+            RegistryData::String(s) | RegistryData::ExpandString(s) => write!(f, "\"{s}\""),
+            RegistryData::MultiString(list) => {
+                let items: Vec<String> = list.iter().map(|s| format!("\"{s}\"")).collect();
+                write!(f, "[{}]", items.join(", "))
+            }
+            RegistryData::Binary(bytes) if bytes.is_empty() => write!(f, "(no bytes)"),
+            RegistryData::Binary(bytes) => {
+                let hex: Vec<String> = bytes.iter().map(|b| format!("{b:02x}")).collect();
+                write!(f, "{}", hex.join(" "))
+            }
         }
     }
+}
+
+impl JsonSchema for RegistryData {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "RegistryData".into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        RegistryInput::json_schema(generator)
+    }
+}
+
+/// A registry value as written in the config: a number, text or a list for
+/// the common types, or the type's name with the data under it.
+#[derive(Deserialize, JsonSchema)]
+#[serde(untagged)]
+enum RegistryInput {
+    /// A number, written as REG_DWORD.
+    Dword(#[schemars(with = "u32")] u64),
+    /// Text, written as REG_SZ.
+    String(String),
+    /// A list of text, written as REG_MULTI_SZ.
+    MultiString(Vec<String>),
+    /// Any type: its name, with the data under it.
+    Typed(RegistryTyped),
+    /// Any other map, such as value names under a key path, for a clearer
+    /// error than serde's.
+    #[schemars(skip)]
+    Map(BTreeMap<String, serde::de::IgnoredAny>),
+    /// Anything else, for a clearer error than serde's.
+    #[schemars(skip)]
+    Invalid(serde::de::IgnoredAny),
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+enum RegistryTyped {
+    /// A whole number from 0 to 4294967295.
+    #[serde(rename = "REG_DWORD")]
+    Dword(u32),
+    /// A whole number from 0 to 18446744073709551615.
+    #[serde(rename = "REG_QWORD")]
+    Qword(u64),
+    /// Text.
+    #[serde(rename = "REG_SZ")]
+    String(String),
+    /// Text where `%VARIABLES%` are expanded when it is read, such as
+    /// `%USERPROFILE%\bin`.
+    #[serde(rename = "REG_EXPAND_SZ")]
+    ExpandString(String),
+    /// A list of text.
+    #[serde(rename = "REG_MULTI_SZ")]
+    MultiString(Vec<String>),
+    /// Bytes in hex, such as `01 00 ff`. Spaces and commas between bytes
+    /// are optional.
+    #[serde(rename = "REG_BINARY")]
+    Binary(String),
+}
+
+impl TryFrom<RegistryInput> for RegistryData {
+    type Error = String;
+
+    fn try_from(input: RegistryInput) -> Result<Self, String> {
+        Ok(match input {
+            RegistryInput::Dword(n) => RegistryData::Dword(u32::try_from(n).map_err(|_| {
+                format!("{n} is too large for a REG_DWORD; give it as REG_QWORD: {n}")
+            })?),
+            RegistryInput::Typed(RegistryTyped::Dword(n)) => RegistryData::Dword(n),
+            RegistryInput::String(s) | RegistryInput::Typed(RegistryTyped::String(s)) => {
+                RegistryData::String(s)
+            }
+            RegistryInput::MultiString(list)
+            | RegistryInput::Typed(RegistryTyped::MultiString(list)) => {
+                RegistryData::MultiString(list)
+            }
+            RegistryInput::Typed(RegistryTyped::Qword(n)) => RegistryData::Qword(n),
+            RegistryInput::Typed(RegistryTyped::ExpandString(s)) => RegistryData::ExpandString(s),
+            RegistryInput::Typed(RegistryTyped::Binary(hex)) => {
+                RegistryData::Binary(parse_hex(&hex)?)
+            }
+            RegistryInput::Map(map) if !map.keys().all(|k| k.starts_with("REG_")) => {
+                return Err(
+                    "each registry entry is one value, with the value name at the end \
+                     of its path, such as HKCU\\Control Panel\\Desktop\\MenuShowDelay: \"100\""
+                        .into(),
+                );
+            }
+            RegistryInput::Map(_) | RegistryInput::Invalid(_) => {
+                return Err(
+                    "a registry value is a number from 0 to 4294967295, text, a list of \
+                     text, or one of REG_DWORD, REG_QWORD, REG_SZ, REG_EXPAND_SZ, REG_MULTI_SZ \
+                     or REG_BINARY with the data under it (REG_BINARY as hex text, such as \
+                     \"01 00 ff\")"
+                        .into(),
+                );
+            }
+        })
+    }
+}
+
+/// Bytes from hex such as `01 00 ff`, `01,00,ff` or `0100ff`.
+fn parse_hex(text: &str) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    for part in text.split(|c: char| c == ',' || c.is_whitespace()) {
+        if part.len() % 2 != 0 || !part.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err(format!(
+                "binary value '{text}' is not hex bytes such as \"01 00 ff\" (each byte is two digits)"
+            ));
+        }
+        for pair in part.as_bytes().chunks(2) {
+            let pair = std::str::from_utf8(pair).expect("hex digits are ASCII");
+            bytes.push(u8::from_str_radix(pair, 16).expect("checked hex digits"));
+        }
+    }
+    Ok(bytes)
 }
 
 impl Config {
@@ -372,14 +516,15 @@ fn resolve_file_paths(map: &mut Mapping, base: &Path) {
     }
 }
 
-/// Registry paths are compared in one spelling, so `HKEY_CURRENT_USER\X` and
-/// `HKCU\X` merge. Invalid paths are left alone and reported later.
+/// Registry value paths are compared in one spelling, so
+/// `HKEY_CURRENT_USER\X\Y` and `HKCU\X\Y` merge. Invalid paths are left alone and reported later.
 fn normalize_key(at: &[String], key: Value) -> Value {
     if let ([section], Value::String(path)) = (at, &key)
         && section == "registry"
-        && let Ok((hive, rest)) = crate::registry::parse_path(path)
+        && let Ok((key_path, name)) = crate::registry::split_value_path(path)
+        && let Ok((hive, rest)) = crate::registry::parse_path(key_path)
     {
-        return Value::String(format!("{}\\{rest}", hive.short()));
+        return Value::String(format!("{}\\{rest}\\{name}", hive.short()));
     }
     key
 }
@@ -490,9 +635,8 @@ settings:
     showFileExtensions: true
     launchTo: thisPc
 registry:
-  'HKCU\Software\Test':
-    Num: 1
-    Text: "no"
+  'HKCU\Software\Test\Num': 1
+  'HKCU\Software\Test\Text': "no"
 "#,
         )
         .unwrap();
@@ -519,9 +663,76 @@ registry:
         // enable is required once there is a scoop section.
         assert!(Config::parse("packages:\n  scoop:\n    apps: { git: true }\n").is_err());
         assert_eq!(cfg.settings.mouse.unwrap().acceleration, Some(false));
-        let key = &cfg.registry[r"HKCU\Software\Test"];
-        assert_eq!(key["Num"], RegistryData::Dword(1));
-        assert_eq!(key["Text"], RegistryData::String("no".into()));
+        assert_eq!(
+            cfg.registry[r"HKCU\Software\Test\Num"],
+            RegistryData::Dword(1)
+        );
+        assert_eq!(
+            cfg.registry[r"HKCU\Software\Test\Text"],
+            RegistryData::String("no".into())
+        );
+    }
+
+    #[test]
+    fn parses_registry_types() {
+        let cfg = Config::parse(
+            r#"
+registry:
+  HKCU\Software\Test\List: [a, b]
+  HKCU\Software\Test\Big:
+    REG_QWORD: 5000000000
+  HKCU\Software\Test\Path:
+    REG_EXPAND_SZ: '%USERPROFILE%\bin'
+  HKCU\Software\Test\Commas:
+    REG_BINARY: 01,00,FF
+  HKCU\Software\Test\Spaces:
+    REG_BINARY: 0100 ff
+  HKCU\Software\Test\Empty:
+    REG_BINARY: ""
+  HKCU\Software\Test\Num:
+    REG_DWORD: 7
+  HKCU\Software\Test\Text:
+    REG_SZ: "1"
+  HKCU\Software\Test\Multi:
+    REG_MULTI_SZ: []
+  HKCU\Software\Test\: default
+"#,
+        )
+        .unwrap();
+        let value = |name: &str| &cfg.registry[&format!(r"HKCU\Software\Test\{name}")];
+        assert_eq!(
+            value("List"),
+            &RegistryData::MultiString(vec!["a".into(), "b".into()])
+        );
+        assert_eq!(value("Big"), &RegistryData::Qword(5_000_000_000));
+        assert_eq!(
+            value("Path"),
+            &RegistryData::ExpandString(r"%USERPROFILE%\bin".into())
+        );
+        assert_eq!(value("Commas"), &RegistryData::Binary(vec![1, 0, 255]));
+        assert_eq!(value("Spaces"), &RegistryData::Binary(vec![1, 0, 255]));
+        assert_eq!(value("Empty"), &RegistryData::Binary(vec![]));
+        assert_eq!(value("Num"), &RegistryData::Dword(7));
+        assert_eq!(value("Text"), &RegistryData::String("1".into()));
+        assert_eq!(value("Multi"), &RegistryData::MultiString(vec![]));
+        assert_eq!(value(""), &RegistryData::String("default".into()));
+        assert_eq!(value("Spaces").to_string(), "01 00 ff");
+        assert_eq!(value("List").to_string(), r#"["a", "b"]"#);
+
+        for (bad, message) in [
+            ("{ REG_BINARY: '1 00' }", "not hex bytes"),
+            ("{ REG_BINARY: zz }", "not hex bytes"),
+            ("{ REG_QWORD: 1, REG_DWORD: 1 }", "one of REG_DWORD"),
+            ("{ REG_FLOAT: 1 }", "one of REG_DWORD"),
+            ("{ REG_DWORD: -1 }", "one of REG_DWORD"),
+            ("5000000000", "give it as REG_QWORD"),
+            ("-1", "one of REG_DWORD"),
+            ("{ X: 1 }", "value name at the end"),
+        ] {
+            let yaml = format!("registry:\n  'HKCU\\Software\\T\\X': {bad}\n");
+            let err = format!("{:#}", Config::parse(&yaml).unwrap_err());
+            assert!(err.contains(message), "{bad}: {err}");
+        }
     }
 
     #[test]
@@ -588,7 +799,7 @@ registry:
                 ("desktop/empty.yaml", "# nothing yet\n"),
                 (
                     "shared.yaml",
-                    "registry: { 'HKEY_CURRENT_USER\\Software\\Test': { X: 1 } }\n",
+                    "registry: { 'HKEY_CURRENT_USER\\Software\\Test\\X': 1 }\n",
                 ),
             ],
         );
@@ -596,7 +807,10 @@ registry:
 
         let ids: Vec<&str> = cfg.packages.winget.keys().map(String::as_str).collect();
         assert_eq!(ids, ["Microsoft.VisualStudioCode", "git.git"]);
-        assert_eq!(cfg.registry[r"HKCU\Software\Test"].len(), 1);
+        assert_eq!(
+            cfg.registry[r"HKCU\Software\Test\X"],
+            RegistryData::Dword(1)
+        );
         assert_eq!(cfg.settings.mouse.unwrap().acceleration, Some(false));
         let explorer = cfg.settings.explorer.unwrap();
         assert_eq!(explorer.show_hidden, Some(true));
@@ -662,17 +876,17 @@ registry:
             &[
                 (
                     "a.yaml",
-                    "imports: [b.yaml]\nregistry: { 'HKCU\\Software\\T': { X: 1 } }\n",
+                    "imports: [b.yaml]\nregistry: { 'HKCU\\Software\\T\\X': 1 }\n",
                 ),
                 (
                     "b.yaml",
-                    "registry: { 'HKEY_CURRENT_USER\\Software\\T\\': { X: 2 } }\n",
+                    "registry: { 'HKEY_CURRENT_USER\\Software\\T\\X': 2 }\n",
                 ),
             ],
         );
         let err = load_err(&dir.join("a.yaml"));
         assert!(
-            err.contains(r#"registry["HKCU\Software\T"].X: 2 in"#),
+            err.contains(r#"registry["HKCU\Software\T\X"]: 2 in"#),
             "{err}"
         );
     }

@@ -875,7 +875,7 @@ impl PageVisibility {
 
 impl Resource for PageVisibility {
     fn label(&self) -> String {
-        format!("registry HKCU\\{VISIBILITY_KEY} {VISIBILITY}")
+        format!("registry HKCU\\{VISIBILITY_KEY}\\{VISIBILITY}")
     }
 
     fn check(&self, _ctx: &mut Context) -> Result<Status> {

@@ -459,11 +459,21 @@ files:
         "path": "C:\\Users\\me"
       }
 
-# Escape hatch for anything without an option in `settings`, keyed by key
-# path, then value name. A number is written as REG_DWORD, text as REG_SZ.
+# Escape hatch for anything without an option in `settings`, keyed by the
+# value's path: the key path, then the value name. A number is written as
+# REG_DWORD, text as REG_SZ and a list of text as REG_MULTI_SZ. Other types
+# are given by name, with the data under it.
 registry:
-  HKCU\Control Panel\Desktop:
-    MenuShowDelay: "100"
+  HKCU\Control Panel\Desktop\MenuShowDelay: "100"
+  HKCU\Software\Example\Folders:
+    - C:\One
+    - C:\Two
+  HKCU\Software\Example\Big:
+    REG_QWORD: 5000000000
+  HKCU\Software\Example\Tools:
+    REG_EXPAND_SZ: '%USERPROFILE%\bin'
+  HKCU\Software\Example\Blob:
+    REG_BINARY: 01 00 ff a0
 
 # Windows Subsystem for Linux. Having this section installs WSL itself
 # (needs admin, and may ask for a restart).

@@ -11,7 +11,7 @@ use anyhow::Result;
 use crate::files;
 use crate::packages;
 use crate::programs;
-use crate::registry::RegistryValue;
+use crate::registry::{self, RegistryValue};
 use crate::resource::Resource;
 use crate::scheduled_tasks;
 use crate::services::Service;
@@ -47,10 +47,9 @@ pub fn resources(
         }));
     }
     scheduled_tasks::resources(&config.scheduled_tasks, &mut out)?;
-    for (path, values) in &config.registry {
-        for (name, value) in values {
-            out.push(Box::new(RegistryValue::new(path, name, value.clone())?));
-        }
+    for (path, value) in &config.registry {
+        let (key, name) = registry::split_value_path(path)?;
+        out.push(Box::new(RegistryValue::new(key, name, value.clone())?));
     }
     // Last: installing WSL may need a restart before distros can be set up.
     if let Some(wsl) = &config.wsl {

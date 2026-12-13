@@ -464,23 +464,38 @@ files:
 
 ## `registry`
 
-Raw registry values, for anything without an option in `settings`. Keyed by key path, then by
-value name.
+Raw registry values, for anything without an option in `settings`. Keyed by the value's path: the
+key path, then the value name.
 
-- **Type:** map of key path → map of value name → number or text
+- **Type:** map of value path → number, text, list of text, or a type name with the data under it
 
 ```yaml
 registry:
-  HKCU\Control Panel\Desktop:
-    MenuShowDelay: "100" # REG_SZ
-  HKCU\Software\Example:
-    SomeFlag: 1 # REG_DWORD
+  HKCU\Control Panel\Desktop\MenuShowDelay: "100" # REG_SZ
+  HKCU\Software\Example\SomeFlag: 1 # REG_DWORD
+  HKCU\Software\Example\Folders: # REG_MULTI_SZ
+    - C:\One
+    - C:\Two
+  HKCU\Software\Example\Big:
+    REG_QWORD: 5000000000
+  HKCU\Software\Example\Tools:
+    REG_EXPAND_SZ: '%USERPROFILE%\bin'
+  HKCU\Software\Example\Blob:
+    REG_BINARY: 01 00 ff a0
+  HKCU\Software\Example\: default value # the key's (Default) value
 ```
 
-- Key paths start with `HKCU`, `HKLM` or `HKU` (also spelled `HKEY_CURRENT_USER`,
-  `HKEY_LOCAL_MACHINE` and `HKEY_USERS`). Missing keys are created.
-- A number is written as `REG_DWORD` and text as `REG_SZ`. Quote numbers that Windows stores as
-  text, like `MenuShowDelay` above.
+- Paths start with `HKCU`, `HKLM` or `HKU` (also spelled `HKEY_CURRENT_USER`,
+  `HKEY_LOCAL_MACHINE` and `HKEY_USERS`). The last part is the value name; a path ending in `\`
+  is the key's default value. Missing keys are created.
+- A number is written as `REG_DWORD`, text as `REG_SZ` and a list of text as `REG_MULTI_SZ`. Quote
+  numbers that Windows stores as text, like `MenuShowDelay` above.
+- For any other type, or to choose the type yourself, give its name with the data under it:
+  `REG_DWORD`, `REG_QWORD`, `REG_SZ`, `REG_EXPAND_SZ`, `REG_MULTI_SZ` or `REG_BINARY`.
+  `REG_BINARY` is hex bytes, as Registry Editor shows them; spaces and commas between bytes are
+  optional, but hex without them (`0100`) needs quotes.
+- A value with the right data but a different type counts as a change, and is rewritten with the
+  type in the config.
 - `HKLM` and `HKU` values need Vindu to run as administrator, and so do the user's policy keys
   (`HKCU\Software\Policies` and `HKCU\Software\Microsoft\Windows\CurrentVersion\Policies`),
   which users can read but not change.

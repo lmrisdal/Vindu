@@ -30,7 +30,7 @@ use crate::formats::ini;
 use crate::formats::jsonc;
 use crate::packages::{Spec, Wanted, github, scoop};
 use crate::programs::Package;
-use crate::registry::{RegistryAbsent, RegistryValue};
+use crate::registry::{RegistryAbsent, RegistryValue, split_value_path};
 use crate::resource::{Context, Effect, Resource, Status};
 
 /// Where a module file comes from.
@@ -104,8 +104,8 @@ pub struct Entry {
     /// unset leaves it alone.
     #[serde(rename = "if")]
     pub when: Option<String>,
-    /// Registry values, by key path, then value name.
-    pub registry: Option<BTreeMap<String, BTreeMap<String, Value>>>,
+    /// Registry values, by the value's path (key path, then value name).
+    pub registry: Option<BTreeMap<String, Value>>,
     /// A JSON (or JSON with comments) file to set keys in, with `set`.
     pub json: Option<String>,
     /// An INI file to set keys in, with `set` (by section, then key).
@@ -367,12 +367,9 @@ fn check_entry(module: &Module, entry: &Entry) -> Result<()> {
         texts.push(text.clone());
     }
     if let Some(registry) = &entry.registry {
-        for (path, values) in registry {
+        for (path, value) in registry {
             texts.push(path.clone());
-            for (name, value) in values {
-                texts.push(name.clone());
-                strings(value, &mut texts);
-            }
+            strings(value, &mut texts);
         }
     }
     if let Some(set) = &entry.set {
@@ -580,16 +577,16 @@ fn scalar_text(value: &Value) -> Result<String> {
     })
 }
 
+/// A registry value as in the `registry` section, and `true`/`false` as 1/0.
 fn registry_data(value: &Value) -> Result<RegistryData> {
     Ok(match value {
-        Value::String(s) => RegistryData::String(s.clone()),
         Value::Bool(b) => RegistryData::Dword(u32::from(*b)),
         Value::Number(n) => RegistryData::Dword(
             n.as_u64()
                 .and_then(|n| u32::try_from(n).ok())
-                .context("registry numbers are whole numbers from 0 to 4294967295")?,
+                .context("registry numbers are whole numbers from 0 to 4294967295; give larger ones as REG_QWORD")?,
         ),
-        _ => bail!("registry values are text or numbers"),
+        other => serde_norway::from_value(other.clone()).map_err(|e| anyhow::anyhow!("{e}"))?,
     })
 }
 
@@ -690,21 +687,16 @@ fn entry_resources(
     out: &mut Vec<Box<dyn Resource>>,
 ) -> Result<()> {
     if let Some(registry) = &entry.registry {
-        for (path, values) in registry {
+        for (path, value) in registry {
             let Some(path) = vars.text(path)? else {
                 continue;
             };
-            for (name, value) in values {
-                let Some(name) = vars.text(name)? else {
-                    continue;
-                };
-                if !apply {
-                    out.push(Box::new(RegistryAbsent::value(&path, &name)?));
-                } else if let Some(value) = vars.value(value)? {
-                    let data =
-                        registry_data(&value).with_context(|| format!("registry {path} {name}"))?;
-                    out.push(Box::new(RegistryValue::new(&path, &name, data)?));
-                }
+            let (key, name) = split_value_path(&path)?;
+            if !apply {
+                out.push(Box::new(RegistryAbsent::value(key, name)?));
+            } else if let Some(value) = vars.value(value)? {
+                let data = registry_data(&value).with_context(|| format!("registry {path}"))?;
+                out.push(Box::new(RegistryValue::new(key, name, data)?));
             }
         }
     }
@@ -1131,8 +1123,7 @@ options:
 resources:
   - if: startWithWindows
     registry:
-      HKCU\Software\Microsoft\Windows\CurrentVersion\Run:
-        tool: '"${package.dir}\tool.exe"'
+      HKCU\Software\Microsoft\Windows\CurrentVersion\Run\tool: '"${package.dir}\tool.exe"'
   - json: '%APPDATA%\tool\settings.json'
     set:
       fallbackOutput: ${fallbackOutput}
@@ -1177,7 +1168,7 @@ resources:
         let (_, labels) = build("enable: true\nstartWithWindows: false").unwrap();
         assert_eq!(
             labels,
-            [r"programs.tool: registry HKCU\Software\Microsoft\Windows\CurrentVersion\Run tool"]
+            [r"programs.tool: registry HKCU\Software\Microsoft\Windows\CurrentVersion\Run\tool"]
         );
         let (packages, labels) = build("enable: false\nstartWithWindows: true").unwrap();
         assert_eq!(packages, ["github:acme/tool"]);

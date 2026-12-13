@@ -97,13 +97,16 @@ What the options turn into, as a list. Each item is one of these:
 
 ### `registry`
 
-Registry values, by key path (`HKCU\...`, `HKLM\...`, `HKU\...`), then value name. Text is written
-as `REG_SZ`, a number as `REG_DWORD`, `true`/`false` as `1`/`0`. `HKLM` needs admin.
+Registry values, by the value's path: the key path (`HKCU\...`, `HKLM\...`, `HKU\...`), then the
+value name. Text is written as `REG_SZ`, a number as `REG_DWORD`, `true`/`false` as `1`/`0`, and a
+list of text as `REG_MULTI_SZ`. Other types are given by name, with the data under it, as in the
+[`registry` section](/Vindu/reference/config-file/#registry). `HKLM` needs admin.
 
 ```yaml
 - registry:
-    HKCU\Software\SomeApp:
-      Theme: ${theme}
+    HKCU\Software\SomeApp\Theme: ${theme}
+    HKCU\Software\SomeApp\CacheSize:
+      REG_QWORD: ${cacheSize}
 ```
 
 ### `json`

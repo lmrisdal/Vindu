@@ -37,13 +37,10 @@
       "$ref": "#/$defs/Programs"
     },
     "registry": {
-      "description": "Raw registry values, for anything without an option in `settings`.\nKeyed by key path (`HKCU\\...`, `HKLM\\...` or `HKU\\...`), then by\nvalue name.\nA number is written as REG_DWORD, text as REG_SZ.",
+      "description": "Raw registry values, for anything without an option in `settings`.\nKeyed by the value's path: the key path (`HKCU\\...`, `HKLM\\...` or\n`HKU\\...`) and then the value name, such as\n`HKCU\\Control Panel\\Desktop\\MenuShowDelay`; a path ending in `\\` is\nthe key's default value.\nA number is written as REG_DWORD, text as REG_SZ and a list of text as\nREG_MULTI_SZ. For any type, give its name and the data under it:\n`REG_DWORD`, `REG_QWORD`, `REG_SZ`, `REG_EXPAND_SZ`, `REG_MULTI_SZ` or\n`REG_BINARY` (hex bytes such as `01 00 ff`).",
       "type": "object",
       "additionalProperties": {
-        "type": "object",
-        "additionalProperties": {
-          "$ref": "#/$defs/RegistryData"
-        }
+        "$ref": "#/$defs/RegistryData"
       }
     },
     "scheduledTasks": {
@@ -2957,14 +2954,117 @@
       "additionalProperties": false
     },
     "RegistryData": {
+      "description": "A registry value as written in the config: a number, text or a list for\nthe common types, or the type's name with the data under it.",
       "anyOf": [
         {
+          "description": "A number, written as REG_DWORD.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
         },
         {
+          "description": "Text, written as REG_SZ.",
           "type": "string"
+        },
+        {
+          "description": "A list of text, written as REG_MULTI_SZ.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "Any type: its name, with the data under it.",
+          "$ref": "#/$defs/RegistryTyped"
+        }
+      ]
+    },
+    "RegistryTyped": {
+      "oneOf": [
+        {
+          "description": "A whole number from 0 to 4294967295.",
+          "type": "object",
+          "properties": {
+            "REG_DWORD": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "REG_DWORD"
+          ]
+        },
+        {
+          "description": "A whole number from 0 to 18446744073709551615.",
+          "type": "object",
+          "properties": {
+            "REG_QWORD": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "REG_QWORD"
+          ]
+        },
+        {
+          "description": "Text.",
+          "type": "object",
+          "properties": {
+            "REG_SZ": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "REG_SZ"
+          ]
+        },
+        {
+          "description": "Text where `%VARIABLES%` are expanded when it is read, such as\n`%USERPROFILE%\\bin`.",
+          "type": "object",
+          "properties": {
+            "REG_EXPAND_SZ": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "REG_EXPAND_SZ"
+          ]
+        },
+        {
+          "description": "A list of text.",
+          "type": "object",
+          "properties": {
+            "REG_MULTI_SZ": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "REG_MULTI_SZ"
+          ]
+        },
+        {
+          "description": "Bytes in hex, such as `01 00 ff`. Spaces and commas between bytes\nare optional.",
+          "type": "object",
+          "properties": {
+            "REG_BINARY": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "REG_BINARY"
+          ]
         }
       ]
     },

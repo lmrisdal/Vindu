@@ -2,6 +2,7 @@
 
 use anyhow::{Context as _, Result, bail};
 
+use windows_registry::Type;
 use windows_sys::Win32::Storage::FileSystem::DELETE;
 
 use crate::config::RegistryData;
@@ -81,6 +82,19 @@ impl Hive {
     }
 }
 
+/// Split a value's path, `HKCU\Software\Foo\Name`, into the key path and
+/// the value name. A path ending in `\` names the key's default value.
+/// Only `\` separates the name, since value names may contain `/`.
+pub fn split_value_path(path: &str) -> Result<(&str, &str)> {
+    match path.rsplit_once('\\') {
+        Some((key, name)) if key.contains(['\\', '/']) => Ok((key, name)),
+        _ => bail!(
+            "registry path '{path}' needs a key and a value name, such as \
+             HKCU\\Control Panel\\Desktop\\MenuShowDelay"
+        ),
+    }
+}
+
 /// Split `HKCU\Software\Foo` into the hive and the rest of the path.
 pub fn parse_path(path: &str) -> Result<(Hive, String)> {
     let path = path.trim_start_matches("Registry::").replace('/', "\\");
@@ -122,29 +136,62 @@ impl RegistryValue {
         self
     }
 
-    fn read(&self) -> Option<RegistryData> {
-        let key = self.hive.open(&self.path).ok()?;
-        // Read with the type we want; fall back to the other so a wrong type
-        // shows up as a change instead of as "missing".
-        let as_dword = || key.get_u32(&self.name).ok().map(RegistryData::Dword);
-        let as_string = || key.get_string(&self.name).ok().map(RegistryData::String);
+    fn value_type(&self) -> Type {
         match self.value {
-            RegistryData::Dword(_) => as_dword().or_else(as_string),
-            RegistryData::String(_) => as_string().or_else(as_dword),
-            // A REG_DWORD with the same number counts as a match.
-            RegistryData::Qword(_) => key
-                .get_u64(&self.name)
-                .ok()
-                .map(RegistryData::Qword)
-                .or_else(as_string),
+            RegistryData::Dword(_) => Type::U32,
+            RegistryData::Qword(_) => Type::U64,
+            RegistryData::String(_) => Type::String,
+            RegistryData::ExpandString(_) => Type::ExpandString,
+            RegistryData::MultiString(_) => Type::MultiString,
+            RegistryData::Binary(_) => Type::Bytes,
         }
+    }
+
+    /// What is there now, with its registry type.
+    fn read(&self) -> Option<(Type, RegistryData)> {
+        let key = self.hive.open(&self.path).ok()?;
+        read_data(&key, &self.name)
+    }
+}
+
+/// A value and its type, or `None` if it isn't there. Types vindu doesn't
+/// write (such as REG_NONE) read as their bytes.
+fn read_data(key: &windows_registry::Key, name: &str) -> Option<(Type, RegistryData)> {
+    let ty = key.get_type(name).ok()?;
+    let data = match ty {
+        Type::U32 => RegistryData::Dword(key.get_u32(name).ok()?),
+        Type::U64 => RegistryData::Qword(key.get_u64(name).ok()?),
+        Type::String => RegistryData::String(key.get_string(name).ok()?),
+        Type::ExpandString => RegistryData::ExpandString(key.get_string(name).ok()?),
+        Type::MultiString => RegistryData::MultiString(key.get_multi_string(name).ok()?),
+        Type::Bytes | Type::Other(_) => RegistryData::Binary(key.get_value(name).ok()?.to_vec()),
+    };
+    Some((ty, data))
+}
+
+/// Whether `have`, of type `ty`, is the value `want`.
+fn matches(want: &RegistryData, ty: Type, have: &RegistryData) -> bool {
+    match (want, have) {
+        // A REG_DWORD with the same number counts as a match.
+        (RegistryData::Qword(w), RegistryData::Dword(h)) => *w == u64::from(*h),
+        _ => !matches!(ty, Type::Other(_)) && want == have,
+    }
+}
+
+/// A value as the plan shows it; `other` is the value it is compared with,
+/// and when both would look the same, the types are added.
+fn show(ty: Type, data: &RegistryData, other: &RegistryData) -> String {
+    match ty {
+        Type::Other(n) => format!("{data} (type {n})"),
+        _ if data.to_string() == other.to_string() => format!("{data} ({})", data.type_name()),
+        _ => data.to_string(),
     }
 }
 
 impl Resource for RegistryValue {
     fn label(&self) -> String {
         format!(
-            "registry {}\\{} {}",
+            "registry {}\\{}\\{}",
             self.hive.short(),
             self.path,
             self.name
@@ -153,9 +200,13 @@ impl Resource for RegistryValue {
 
     fn check(&self, _ctx: &mut Context) -> Result<Status> {
         Ok(match self.read() {
-            Some(current) if current == self.value => Status::Ok,
-            current => Status::Change {
-                from: current.map(|c| c.to_string()),
+            Some((ty, current)) if matches(&self.value, ty, &current) => Status::Ok,
+            Some((ty, current)) => Status::Change {
+                from: Some(show(ty, &current, &self.value)),
+                to: show(self.value_type(), &self.value, &current),
+            },
+            None => Status::Change {
+                from: None,
                 to: self.value.to_string(),
             },
         })
@@ -167,6 +218,12 @@ impl Resource for RegistryValue {
             RegistryData::Dword(n) => key.set_u32(&self.name, *n)?,
             RegistryData::String(s) => key.set_string(&self.name, s)?,
             RegistryData::Qword(n) => key.set_u64(&self.name, *n)?,
+            RegistryData::ExpandString(s) => key.set_expand_string(&self.name, s)?,
+            RegistryData::MultiString(list) => {
+                let list: Vec<&str> = list.iter().map(String::as_str).collect();
+                key.set_multi_string(self.name.as_str(), &list)?
+            }
+            RegistryData::Binary(bytes) => key.set_bytes(&self.name, Type::Bytes, bytes)?,
         }
         Ok(())
     }
@@ -221,24 +278,19 @@ impl RegistryAbsent {
         let Some(name) = &self.name else {
             return Some("present".to_string());
         };
-        let text = match key.get_type(name).ok()? {
-            windows_registry::Type::U32 | windows_registry::Type::U64 => {
-                key.get_u64(name).ok()?.to_string()
-            }
-            windows_registry::Type::String | windows_registry::Type::ExpandString => {
-                format!("\"{}\"", key.get_string(name).ok()?)
-            }
-            _ => "set".to_string(),
-        };
-        Some(text)
+        let (ty, data) = read_data(&key, name)?;
+        Some(match ty {
+            Type::Other(n) => format!("{data} (type {n})"),
+            _ => data.to_string(),
+        })
     }
 }
 
 impl Resource for RegistryAbsent {
     fn label(&self) -> String {
         match &self.name {
-            Some(name) => format!("registry {}\\{} {}", self.hive.short(), self.path, name),
-            None => format!("registry {}\\{}", self.hive.short(), self.path),
+            Some(name) => format!("registry {}\\{}\\{}", self.hive.short(), self.path, name),
+            None => format!("registry key {}\\{}", self.hive.short(), self.path),
         }
     }
 
@@ -338,7 +390,7 @@ impl RegistryBits {
 impl Resource for RegistryBits {
     fn label(&self) -> String {
         format!(
-            "registry {}\\{} {}",
+            "registry {}\\{}\\{}",
             self.hive.short(),
             self.path,
             self.name
