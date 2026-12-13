@@ -148,6 +148,7 @@ struct Common {
 }
 
 fn main() -> ExitCode {
+    com::keep_alive();
     match run(Cli::parse()) {
         Ok(code) => code,
         Err(err) => {

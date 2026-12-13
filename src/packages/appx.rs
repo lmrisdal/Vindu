@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use anyhow::{Context as _, Result, bail};
 use windows::ApplicationModel::{Package, PackageSignatureKind};
-use windows::Management::Deployment::{PackageManager, RemovalOptions};
+use windows::Management::Deployment::{PackageInstallState, PackageManager, RemovalOptions};
 use windows::core::HSTRING;
 
 use crate::media::specialize;
@@ -30,10 +30,11 @@ pub struct Inventory {
     /// Installed for any user, or for the current user when `all_users` is
     /// false.
     installed: HashMap<String, Vec<Installed>>,
-    /// Provisioned for new users. Empty when `all_users` is false.
+    /// Provisioned for new users. Read from the registry when `all_users`
+    /// is false, without telling system packages apart.
     provisioned: HashMap<String, Vec<Installed>>,
-    /// Whether other users and provisioned packages could be listed, which
-    /// needs administrator rights.
+    /// Whether other users' and provisioned packages could be listed
+    /// through the package manager, which needs administrator rights.
     pub all_users: bool,
 }
 
@@ -48,7 +49,15 @@ impl Inventory {
             Ok(packages) => {
                 inventory.all_users = true;
                 for package in packages {
-                    inventory.add_installed(&package)?;
+                    // Also lists packages no user has any more, left until
+                    // Windows cleans them up; those aren't installed.
+                    if package.IsResourcePackage().unwrap_or(false) {
+                        continue;
+                    }
+                    let full_name = package.Id()?.FullName()?;
+                    if has_user(&manager, &full_name) {
+                        inventory.add_installed(&package)?;
+                    }
                 }
                 for package in manager
                     .FindProvisionedPackages()
@@ -65,6 +74,16 @@ impl Inventory {
                     .context("could not list app packages")?;
                 for package in packages {
                     inventory.add_installed(&package)?;
+                }
+                // Listing provisioned packages is refused too, but every
+                // user can read them in the registry.
+                for found in provisioned_in_registry()? {
+                    let name = found.full_name.split('_').next().unwrap_or_default();
+                    inventory
+                        .provisioned
+                        .entry(name.to_lowercase())
+                        .or_default()
+                        .push(found);
                 }
             }
         }
@@ -91,6 +110,77 @@ impl Inventory {
             .get(&name.to_lowercase())
             .map_or(&[], Vec::as_slice)
     }
+}
+
+/// Removes these provisioned packages, by full name, through DISM.
+fn remove_provisioned(full_names: &[String]) -> Result<()> {
+    if full_names.is_empty() {
+        return Ok(());
+    }
+    let session = crate::features::Session::open()?;
+    for full in full_names {
+        let wide: Vec<u16> = full.encode_utf16().chain([0]).collect();
+        // SAFETY: an open session and a NUL-terminated name.
+        let hr = unsafe { DismRemoveProvisionedAppxPackage(session.0, wide.as_ptr()) };
+        crate::com::check(hr, &format!("remove the provisioned {full}"))?;
+    }
+    Ok(())
+}
+
+const ALL_USER_STORE: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore";
+
+/// The provisioned packages, read from the registry, which doesn't need
+/// administrator rights. A key under `Applications` per package, by full
+/// name, minus the families listed under `Deprovisioned`.
+fn provisioned_in_registry() -> Result<Vec<Installed>> {
+    let store = windows_registry::LOCAL_MACHINE
+        .open(ALL_USER_STORE)
+        .context("could not read the provisioned app packages")?;
+    let deprovisioned: Vec<String> = match store.open("Deprovisioned") {
+        Ok(key) => key.keys()?.map(|k| k.to_lowercase()).collect(),
+        Err(_) => Vec::new(),
+    };
+    let full_names: Vec<String> = store
+        .open("Applications")
+        .context("could not read the provisioned app packages")?
+        .keys()?
+        .collect();
+    Ok(provisioned_from(full_names, &deprovisioned))
+}
+
+/// The provisioned packages among these full names, skipping deprovisioned
+/// families (lowercased) and names that aren't package full names.
+fn provisioned_from(full_names: Vec<String>, deprovisioned: &[String]) -> Vec<Installed> {
+    full_names
+        .into_iter()
+        .filter_map(|full_name| {
+            // name_version_architecture_resource_publisher
+            let parts: Vec<&str> = full_name.split('_').collect();
+            let [name, _, _, _, publisher] = parts[..] else {
+                return None;
+            };
+            let family_name = format!("{name}_{publisher}");
+            if deprovisioned.contains(&family_name.to_lowercase()) {
+                return None;
+            }
+            Some(Installed {
+                family_name,
+                full_name,
+                system: false,
+            })
+        })
+        .collect()
+}
+
+/// Whether some user has this package installed. Counted as installed
+/// when the users can't be read, so nothing is missed.
+fn has_user(manager: &PackageManager, full_name: &HSTRING) -> bool {
+    let Ok(users) = manager.FindUsers(full_name) else {
+        return true;
+    };
+    users
+        .into_iter()
+        .any(|user| user.InstallState().ok() == Some(PackageInstallState::Installed))
 }
 
 /// A package's lowercased name and details, or `None` for a resource
@@ -188,14 +278,7 @@ impl Resource for App {
 
     fn apply(&self, ctx: &mut Context) -> Result<()> {
         if specialize::active() {
-            let session = crate::features::Session::open()?;
-            for full in self.provisioned_early() {
-                let wide: Vec<u16> = full.encode_utf16().chain([0]).collect();
-                // SAFETY: an open session and a NUL-terminated name.
-                let hr = unsafe { DismRemoveProvisionedAppxPackage(session.0, wide.as_ptr()) };
-                crate::com::check(hr, &format!("remove {full}"))?;
-            }
-            return Ok(());
+            return remove_provisioned(&self.provisioned_early());
         }
         let inventory = ctx.appx()?;
         let installed = self.removable(inventory.installed(&self.name))?.to_vec();
@@ -210,6 +293,11 @@ impl Resource for App {
                 .join()
                 .with_context(|| format!("could not remove {}", package.full_name))?;
         }
+        // Through DISM, as `Remove-AppxProvisionedPackage` does: deprovisioning
+        // alone reports success but leaves some provisioned copies in place.
+        let full_names: Vec<String> = provisioned.iter().map(|p| p.full_name.clone()).collect();
+        remove_provisioned(&full_names)?;
+        // Also keeps feature updates from provisioning the app again.
         let mut families: Vec<&str> = installed
             .iter()
             .chain(&provisioned)
@@ -324,6 +412,26 @@ mod tests {
             .unwrap()
             .to_string();
         assert!(err.contains("won't remove"), "{err}");
+    }
+
+    #[test]
+    fn reads_provisioned_full_names() {
+        let found = provisioned_from(
+            vec![
+                "Microsoft.Todos_2.120.7961.0_neutral_~_8wekyb3d8bbwe".into(),
+                "Microsoft.BingNews_4.1.24002.0_neutral_~_8wekyb3d8bbwe".into(),
+                "not a package".into(),
+            ],
+            &["microsoft.bingnews_8wekyb3d8bbwe".into()],
+        );
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].family_name, "Microsoft.Todos_8wekyb3d8bbwe");
+    }
+
+    #[test]
+    fn lists_provisioned_packages_from_the_registry() {
+        // Reading only.
+        provisioned_in_registry().unwrap();
     }
 
     #[test]

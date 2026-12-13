@@ -6,7 +6,8 @@ use std::ffi::c_void;
 use anyhow::{Result, bail};
 use windows_sys::Win32::Foundation::{RPC_E_CHANGED_MODE, SysAllocString, SysFreeString};
 use windows_sys::Win32::System::Com::{
-    CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
+    CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoIncrementMTAUsage, CoInitializeEx,
+    CoUninitialize,
 };
 use windows_sys::core::{GUID, HRESULT};
 
@@ -16,6 +17,16 @@ pub fn check(hr: HRESULT, what: &str) -> Result<()> {
         bail!("could not {what} (HRESULT {:#010x})", hr as u32);
     }
     Ok(())
+}
+
+/// Keeps COM's multithreaded apartment up until the process exits. Without
+/// it, the last `CoUninitialize` (a `Com` dropped) tears the apartment down
+/// and unloads in-process COM and WinRT DLLs, such as the package manager's,
+/// while their background threads may still run, which crashes vindu.
+pub fn keep_alive() {
+    let mut cookie = std::ptr::null_mut();
+    // SAFETY: `cookie` receives a value that is never released.
+    unsafe { CoIncrementMTAUsage(&mut cookie) };
 }
 
 /// COM initialized on this thread for as long as it lives.
