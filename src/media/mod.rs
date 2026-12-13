@@ -14,7 +14,7 @@ pub mod install;
 mod iso;
 pub mod setup;
 pub mod specialize;
-mod unattend;
+pub(crate) mod unattend;
 mod wim;
 
 use std::path::{Path, PathBuf};

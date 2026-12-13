@@ -20,10 +20,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, bail};
 use serde::{Deserialize, Serialize};
-use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
-use windows::Win32::System::TaskScheduler::{
-    ITaskService, TASK_CREATE_OR_UPDATE, TASK_LOGON_INTERACTIVE_TOKEN, TaskScheduler,
-};
+use windows::Win32::System::TaskScheduler::{TASK_CREATE_OR_UPDATE, TASK_LOGON_INTERACTIVE_TOKEN};
 use windows::Win32::System::Variant::VARIANT;
 use windows::core::BSTR;
 
@@ -428,18 +425,6 @@ fn add_to_path(dir: &Path) -> Result<()> {
     )
 }
 
-fn task_service() -> Result<ITaskService> {
-    // SAFETY: COM calls with live arguments; empty VARIANTs mean this PC
-    // and the current user.
-    unsafe {
-        let service: ITaskService = CoCreateInstance(&TaskScheduler, None, CLSCTX_ALL)
-            .context("could not start Task Scheduler")?;
-        let empty = VARIANT::default();
-        service.Connect(&empty, &empty, &empty, &empty)?;
-        Ok(service)
-    }
-}
-
 /// The scheduled task that runs `vindu setup` at each sign-in of this user.
 fn register_task(exe: &Path) -> Result<()> {
     let user = format!(
@@ -450,7 +435,7 @@ fn register_task(exe: &Path) -> Result<()> {
     let xml = task_xml(&user, &exe.display().to_string());
     // SAFETY: COM calls with live arguments.
     unsafe {
-        let service = task_service()?;
+        let service = crate::scheduled_tasks::service()?;
         let root = service.GetFolder(&BSTR::from(r"\"))?;
         let folder = match service.GetFolder(&BSTR::from(TASK_FOLDER)) {
             Ok(folder) => folder,
@@ -514,7 +499,7 @@ fn task_xml(user: &str, exe: &str) -> String {
 fn run_task() -> Result<()> {
     // SAFETY: COM calls with live arguments.
     unsafe {
-        let task = task_service()?
+        let task = crate::scheduled_tasks::service()?
             .GetFolder(&BSTR::from(TASK_FOLDER))?
             .GetTask(&BSTR::from(TASK_NAME))?;
         task.Run(&VARIANT::default())
@@ -526,7 +511,7 @@ fn run_task() -> Result<()> {
 fn delete_task() -> Result<()> {
     // SAFETY: COM calls with live arguments.
     unsafe {
-        let service = task_service()?;
+        let service = crate::scheduled_tasks::service()?;
         let Ok(folder) = service.GetFolder(&BSTR::from(TASK_FOLDER)) else {
             return Ok(());
         };

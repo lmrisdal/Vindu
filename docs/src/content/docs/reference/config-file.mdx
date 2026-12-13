@@ -3,7 +3,7 @@ title: Config File
 description: The top-level sections of vindu.yaml.
 ---
 
-A config file has ten top-level sections, all optional:
+A config file has eleven top-level sections, all optional:
 
 ```yaml
 imports: [] # other config files to merge in
@@ -13,13 +13,14 @@ modules: {} # programs defined in module files
 settings: {} # Windows settings
 tweaks: {} # changes without a page in Settings
 services: {} # startup type of Windows services
+scheduledTasks: {} # programs to run at sign-in or daily
 registry: {} # raw registry values
 wsl: {} # Windows Subsystem for Linux
 install: {} # how `vindu media` installs Windows
 ```
 
 Unknown keys anywhere in the file are an error, so typos are caught before anything changes.
-Collections of named things (packages, services, registry keys, distros, scripts) are maps keyed by name,
+Collections of named things (packages, services, scheduled tasks, registry keys, distros, scripts) are maps keyed by name,
 which lets several files add to them; see [Splitting the Config](/Vindu/guides/splitting-config/).
 
 For editor autocomplete and validation, put this on the first line:
@@ -408,6 +409,42 @@ services:
 ```
 
 `disabled` also stops the service if it is running. A service that isn't installed is an error.
+
+## `scheduledTasks`
+
+Tasks in Task Scheduler that run a program as you, keyed by task name. Write `\Folder\Name` for a
+task in a folder; missing folders are created.
+
+```yaml
+scheduledTasks:
+  AltSnap:
+    enable: true
+    command: '%APPDATA%\AltSnap\AltSnap.exe'
+    trigger: logon
+    delaySeconds: 10
+    runWithHighestPrivileges: true
+  Backup:
+    enable: true
+    command: robocopy.exe
+    arguments: '%USERPROFILE%\Documents D:\Backup\Documents /MIR'
+    trigger: daily
+    time: "18:00"
+```
+
+| Option | Meaning |
+|---|---|
+| `enable` | `true` creates the task, or changes it to match; `false` deletes it. |
+| `command` | The program to run. Environment variables are expanded when the task runs. |
+| `arguments` | Arguments for the program. |
+| `workingDirectory` | "Start in": the folder the program starts in. |
+| `trigger` | `logon` runs it when you sign in; `daily` runs it every day at `time`. |
+| `time` | For `daily`: `HH:MM`, 24-hour. A missed start runs as soon as possible. |
+| `delaySeconds` | For `logon`: seconds to wait after signing in. Default: 0. |
+| `runWithHighestPrivileges` | Runs the program as administrator without a UAC prompt. Needs Vindu to run as administrator. Default: `false`. |
+
+A task runs only while you are signed in, also on battery, and is never stopped for running long.
+Vindu compares the options above with the task in Task Scheduler; when one differs, it registers the
+whole task again.
 
 ## `registry`
 

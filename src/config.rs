@@ -59,6 +59,11 @@ pub struct Config {
     #[serde(default)]
     pub services: BTreeMap<String, crate::services::StartupType>,
 
+    /// Tasks in Task Scheduler that run a program as you, at sign-in or
+    /// daily, keyed by task name (`\Folder\Name` for one in a folder).
+    #[serde(default)]
+    pub scheduled_tasks: BTreeMap<String, crate::scheduled_tasks::Task>,
+
     /// Raw registry values, for anything without an option in `settings`.
     /// Keyed by key path (`HKCU\...`, `HKLM\...` or `HKU\...`), then by
     /// value name.

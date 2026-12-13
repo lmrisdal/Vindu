@@ -15,6 +15,7 @@ mod programs;
 mod progress;
 mod registry;
 mod resource;
+mod scheduled_tasks;
 mod services;
 mod settings;
 mod state;

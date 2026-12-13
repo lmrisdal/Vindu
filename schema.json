@@ -47,6 +47,13 @@
         }
       }
     },
+    "scheduledTasks": {
+      "description": "Tasks in Task Scheduler that run a program as you, at sign-in or\ndaily, keyed by task name (`\\Folder\\Name` for one in a folder).",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Task"
+      }
+    },
     "services": {
       "description": "Windows services, keyed by service name (as `sc query` shows it, e.g.\n`DiagTrack`), with the startup type to set. Needs admin.",
       "type": "object",
@@ -292,12 +299,14 @@
           ]
         },
         "processBlacklist": {
-          "description": "\"Process blacklist\": programs AltSnap leaves alone, by file name,\ne.g. `mstsc.exe`. `true` adds one to the list, `false` takes it off;\nthe others on the list stay.",
-          "type": "object",
-          "additionalProperties": {
-            "type": "boolean"
-          },
-          "default": {}
+          "description": "\"Process blacklist\": programs AltSnap leaves alone, by file name,\ne.g. `mstsc.exe`. Replaces the whole list, AltSnap's defaults\nincluded.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
         },
         "resizeAll": {
           "description": "\"Resize all windows\", including those without borders.",
@@ -307,12 +316,14 @@
           ]
         },
         "windowBlacklist": {
-          "description": "\"Blacklist\": windows AltSnap leaves alone, as `title|class` (`*`\nmatches any), e.g. `*|Progman`. `true` adds one to the list, `false`\ntakes it off; the others on the list stay.",
-          "type": "object",
-          "additionalProperties": {
-            "type": "boolean"
-          },
-          "default": {}
+          "description": "\"Blacklist\": windows AltSnap leaves alone, as `title|class` (`*`\nmatches any), e.g. `*|Progman`. Replaces the whole list, AltSnap's\ndefaults included.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
         }
       },
       "additionalProperties": false,
@@ -3417,6 +3428,76 @@
       },
       "additionalProperties": false
     },
+    "Task": {
+      "description": "A task in Task Scheduler. It runs as you, only while you are signed in,\non battery too, and is never stopped for running long.",
+      "type": "object",
+      "properties": {
+        "arguments": {
+          "description": "Arguments for the program.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "command": {
+          "description": "The program to run, e.g. `%APPDATA%\\AltSnap\\AltSnap.exe`.\nEnvironment variables are expanded when the task runs. Needed when\n`enable` is `true`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "delaySeconds": {
+          "description": "For `trigger: logon`: seconds to wait after signing in. Default: 0.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "enable": {
+          "description": "`true` creates the task, or changes it to match; `false` deletes it.",
+          "type": "boolean"
+        },
+        "runWithHighestPrivileges": {
+          "description": "\"Run with highest privileges\": the program runs as administrator,\nwithout a UAC prompt. Needs admin to set. Default: `false`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "time": {
+          "description": "For `trigger: daily`: the time to run, as `HH:MM` (24-hour). Runs as\nsoon as possible after a missed start.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "trigger": {
+          "description": "When the task runs. Needed when `enable` is `true`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Trigger"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "workingDirectory": {
+          "description": "\"Start in\": the folder the program starts in.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "enable"
+      ]
+    },
     "Taskbar": {
       "type": "object",
       "properties": {
@@ -3565,6 +3646,20 @@
         }
       },
       "additionalProperties": false
+    },
+    "Trigger": {
+      "oneOf": [
+        {
+          "description": "\"At log on\": when you sign in.",
+          "type": "string",
+          "const": "logon"
+        },
+        {
+          "description": "\"Daily\": every day at `time`.",
+          "type": "string",
+          "const": "daily"
+        }
+      ]
     },
     "Tweaks": {
       "type": "object",

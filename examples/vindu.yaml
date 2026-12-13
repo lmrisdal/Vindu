@@ -55,10 +55,8 @@ programs:
       button4: Nothing # default: Nothing
       button5: Nothing # default: Nothing
       scroll: Nothing # default: Nothing
-    processBlacklist: # true adds a program to the list, false takes it off
-      mstsc.exe: true
-    windowBlacklist: # title|class, * matches any; true adds, false takes off
-      "*|Progman": true
+    processBlacklist: [mstsc.exe, osk.exe] # replaces the whole list, AltSnap's defaults included
+    windowBlacklist: ["Program Manager|Progman", "*|MultitaskingViewFrame"] # title|class, * matches any; replaces the whole list
     extraSettings: # any other setting, by <section>.<key> in AltSnap.ini
       Advanced.SnapThreshold: 20
   edge:
@@ -402,6 +400,23 @@ tweaks:
 services:
   DiagTrack: disabled # Connected User Experiences and Telemetry
   MapsBroker: manual # Downloaded Maps Manager
+
+# Tasks in Task Scheduler that run a program as you, keyed by task name
+# (\Folder\Name for one in a folder). false deletes the task.
+scheduledTasks:
+  AltSnap:
+    enable: true
+    command: '%APPDATA%\AltSnap\AltSnap.exe'
+    trigger: logon # logon or daily
+    delaySeconds: 10 # for logon; default: 0
+    runWithHighestPrivileges: true # runs as administrator without a UAC prompt; needs admin; default: false
+  Backup:
+    enable: true
+    command: robocopy.exe
+    arguments: '%USERPROFILE%\Documents D:\Backup\Documents /MIR'
+    workingDirectory: '%USERPROFILE%' # default: the system folder
+    trigger: daily
+    time: "18:00" # HH:MM, for daily
 
 # Escape hatch for anything without an option in `settings`, keyed by key
 # path, then value name. A number is written as REG_DWORD, text as REG_SZ.

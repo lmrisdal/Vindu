@@ -3,7 +3,8 @@
 //! Services and raw registry values map directly; `packages` live in
 //! `src/packages/`, `programs` in `src/programs/` (their packages go through
 //! `packages`), `settings` areas in `src/settings/`, one file per area,
-//! `tweaks` in `src/tweaks.rs` and `wsl` in `src/wsl/`.
+//! `tweaks` in `src/tweaks.rs`, `scheduledTasks` in `src/scheduled_tasks.rs`
+//! and `wsl` in `src/wsl/`.
 
 use anyhow::Result;
 
@@ -11,6 +12,7 @@ use crate::packages;
 use crate::programs;
 use crate::registry::RegistryValue;
 use crate::resource::Resource;
+use crate::scheduled_tasks;
 use crate::services::Service;
 use crate::settings;
 use crate::tweaks;
@@ -41,6 +43,7 @@ pub fn resources(
             startup: *startup,
         }));
     }
+    scheduled_tasks::resources(&config.scheduled_tasks, &mut out)?;
     for (path, values) in &config.registry {
         for (name, value) in values {
             out.push(Box::new(RegistryValue::new(path, name, value.clone())?));

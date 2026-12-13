@@ -48,15 +48,13 @@ pub struct AltSnap {
     /// "Mouse actions": what each mouse button does while a hotkey is held.
     pub mouse: Option<Mouse>,
     /// "Process blacklist": programs AltSnap leaves alone, by file name,
-    /// e.g. `mstsc.exe`. `true` adds one to the list, `false` takes it off;
-    /// the others on the list stay.
-    #[serde(default)]
-    pub process_blacklist: BTreeMap<String, bool>,
+    /// e.g. `mstsc.exe`. Replaces the whole list, AltSnap's defaults
+    /// included.
+    pub process_blacklist: Option<Vec<String>>,
     /// "Blacklist": windows AltSnap leaves alone, as `title|class` (`*`
-    /// matches any), e.g. `*|Progman`. `true` adds one to the list, `false`
-    /// takes it off; the others on the list stay.
-    #[serde(default)]
-    pub window_blacklist: BTreeMap<String, bool>,
+    /// matches any), e.g. `*|Progman`. Replaces the whole list, AltSnap's
+    /// defaults included.
+    pub window_blacklist: Option<Vec<String>>,
     /// Any other setting in `AltSnap.ini`, keyed by `<section>.<key>`, e.g.
     /// `Advanced.SnapThreshold` or `Input.MMBB`. `true` and `false` are
     /// written as `1` and `0`.
@@ -240,20 +238,18 @@ pub fn resources(
         ("windowBlacklist", "Windows", &altsnap.window_blacklist),
     ];
     for (option, key, items) in lists {
-        for (item, &present) in items {
-            if item.is_empty() || item.contains(',') {
-                bail!("programs.altsnap.{option}: {item:?}: expected one item, without commas");
-            }
-            push(
-                format!("programs.altsnap.{option}[\"{item}\"]"),
-                "Blacklist",
-                key,
-                Want::Item {
-                    item: item.clone(),
-                    present,
-                },
-            );
+        let Some(items) = items else {
+            continue;
+        };
+        if let Some(item) = items.iter().find(|i| i.is_empty() || i.contains(',')) {
+            bail!("programs.altsnap.{option}: {item:?}: expected one item, without commas");
         }
+        push(
+            format!("programs.altsnap.{option}"),
+            "Blacklist",
+            key,
+            Want::Text(items.join(",")),
+        );
     }
     for (name, value) in &altsnap.extra_settings {
         let Some((section, key)) = name
@@ -353,8 +349,6 @@ enum Want {
     Text(String),
     /// These space-separated hex key codes, in any order.
     Keys(Vec<String>),
-    /// This item in (or out of) a comma-separated list.
-    Item { item: String, present: bool },
 }
 
 impl Want {
@@ -371,27 +365,6 @@ impl Want {
                 let mut want = keys.clone();
                 want.sort();
                 (have != want).then(|| keys.join(" "))
-            }
-            Want::Item { item, present } => {
-                let items: Vec<&str> = current.split(',').filter(|i| !i.is_empty()).collect();
-                let found = items.iter().any(|i| i.eq_ignore_ascii_case(item));
-                match (found, present) {
-                    (false, true) => Some(
-                        items
-                            .into_iter()
-                            .chain([item.as_str()])
-                            .collect::<Vec<_>>()
-                            .join(","),
-                    ),
-                    (true, false) => Some(
-                        items
-                            .into_iter()
-                            .filter(|i| !i.eq_ignore_ascii_case(item))
-                            .collect::<Vec<_>>()
-                            .join(","),
-                    ),
-                    _ => None,
-                }
             }
         }
     }
@@ -415,16 +388,9 @@ impl Resource for Setting {
     fn check(&self, _ctx: &mut Context) -> Result<Status> {
         let (_, text, _) = load(self.scoop.as_deref())?;
         let current = ini::get(&text, &self.section, &self.key);
-        Ok(match (&self.want, self.want.update(current.as_deref())) {
-            (_, None) => Status::Ok,
-            (Want::Item { present: true, .. }, Some(_)) => Status::Change {
-                from: None,
-                to: "add".into(),
-            },
-            (Want::Item { present: false, .. }, Some(_)) => Status::Remove {
-                what: "remove".into(),
-            },
-            (_, Some(value)) => Status::Change {
+        Ok(match self.want.update(current.as_deref()) {
+            None => Status::Ok,
+            Some(value) => Status::Change {
                 from: current,
                 to: value,
             },
@@ -491,11 +457,15 @@ mod tests {
     #[test]
     fn parses_config() {
         let altsnap: AltSnap = serde_norway::from_str(
-            "enable: true\nautoSnap: outsideWindows\nhotkeys: [leftAlt, rightAlt]\nmouse:\n  middle: Lower\nprocessBlacklist:\n  dota2.exe: true\nextraSettings:\n  Advanced.SnapThreshold: 10\n  General.MDI: false\n",
+            "enable: true\nautoSnap: outsideWindows\nhotkeys: [leftAlt, rightAlt]\nmouse:\n  middle: Lower\nprocessBlacklist: [mstsc.exe, dota2.exe]\nextraSettings:\n  Advanced.SnapThreshold: 10\n  General.MDI: false\n",
         )
         .unwrap();
         assert_eq!(altsnap.auto_snap, Some(AutoSnap::OutsideWindows));
         assert_eq!(AutoSnap::OutsideWindows as u8, 2);
+        assert_eq!(
+            altsnap.process_blacklist,
+            Some(vec!["mstsc.exe".to_string(), "dota2.exe".to_string()])
+        );
         assert_eq!(
             altsnap.extra_settings["General.MDI"].text(),
             "0".to_string()
@@ -509,26 +479,6 @@ mod tests {
         assert_eq!(want.update(Some("5b a4")), None);
         assert_eq!(want.update(Some("A4 A5")), Some("A4 5B".into()));
         assert_eq!(want.update(None), Some("A4 5B".into()));
-    }
-
-    #[test]
-    fn items_are_added_and_removed() {
-        let add = Want::Item {
-            item: "wow.exe".into(),
-            present: true,
-        };
-        assert_eq!(add.update(Some("a.exe,WOW.exe")), None);
-        assert_eq!(add.update(Some("a.exe")), Some("a.exe,wow.exe".into()));
-        assert_eq!(add.update(Some("")), Some("wow.exe".into()));
-        let drop = Want::Item {
-            item: "wow.exe".into(),
-            present: false,
-        };
-        assert_eq!(
-            drop.update(Some("a.exe,Wow.exe,b.exe")),
-            Some("a.exe,b.exe".into())
-        );
-        assert_eq!(drop.update(None), None);
     }
 
     #[test]

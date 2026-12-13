@@ -68,6 +68,7 @@ cd docs && npm run dev         # docs site at localhost:4321/vindu (needs Node 2
 | `src/tweaks.rs` | `tweaks` section: its config struct and `resources`, wrapped per option like settings |
 | `src/features.rs` | Windows optional features (Hyper-V, Sandbox) for `tweaks`: state read from the registry, changed through the DISM API (`dismapi.dll`) |
 | `src/services.rs` | `services` section: service startup type through the service control manager |
+| `src/scheduled_tasks.rs` | `scheduledTasks` section: tasks in Task Scheduler (COM `ITaskService`), compared by reading back the task's XML; also used by `vindu setup` |
 | `src/registry.rs` | Registry resources (value, absent value or key, DWORD bits) and hive/path parsing |
 | `src/packages/` | `packages` section. `mod.rs`: config types (one map per manager); `winget.rs`: winget and Store apps (one `winget export` to check everything, `winget install`/`uninstall` per package); `scoop.rs`: scoop buckets and apps (checked in scoop's folder, changed through `scoop`), and scoop itself as the app `scoop` (`packages.scoop.enable`, required in a `scoop` section and needed by anything installed with scoop; installed from get.scoop.sh); `github.rs`: portable apps from GitHub releases (`.exe` or `.zip`) in `%LOCALAPPDATA%\vindu\apps\<repo>`, added to the user PATH and kept at the latest release |
 | `src/wsl/` | `wsl` section. `mod.rs`: config types, installing WSL and distros (via `wsl.exe`, checked in the `Lxss` registry key); `wslconfig.rs`: `.wslconfig`; `distro.rs`: user, `wsl.conf`, apt and scripts inside a distro (commands run as root through `wsl --exec`); `ini.rs`: INI editing |
@@ -90,7 +91,7 @@ cd docs && npm run dev         # docs site at localhost:4321/vindu (needs Node 2
 ## Conventions
 
 - **Config layout:** the top level is `imports`, `packages`, `programs`,
-  `modules`, `settings`, `tweaks`, `services`, `registry`, `wsl` and
+  `modules`, `settings`, `tweaks`, `services`, `scheduledTasks`, `registry`, `wsl` and
   `install`. Options with a page in Settings
   go in `settings`; ones without (policies, boot and hardware behavior) go in
   `tweaks`, flat, as `tweaks.<option>`. A policy tweak turned back to the
