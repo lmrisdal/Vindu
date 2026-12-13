@@ -3850,6 +3850,13 @@
             "null"
           ]
         },
+        "enableAutomaticUpdates": {
+          "description": "Windows Update checking for, downloading and installing updates on\nits own. `false` sets a policy that leaves updating to you: Check for\nupdates in Settings still works. Windows Home may ignore it.\nMachine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "enableClickToDo": {
           "description": "Click to Do: actions on what's on screen, on Copilot+ PCs.\nMachine-wide: needs admin.",
           "type": [

@@ -128,6 +128,11 @@ pub struct Tweaks {
     /// for, added in 2025. `false` goes back to the earlier, shorter
     /// warning. Needs admin.
     pub warn_on_rdp_files: Option<bool>,
+    /// Windows Update checking for, downloading and installing updates on
+    /// its own. `false` sets a policy that leaves updating to you: Check for
+    /// updates in Settings still works. Windows Home may ignore it.
+    /// Machine-wide: needs admin.
+    pub enable_automatic_updates: Option<bool>,
     /// Restarting automatically to finish updates while someone is signed
     /// in. `false` sets a policy that waits for you to restart.
     /// Machine-wide: needs admin.
@@ -585,6 +590,16 @@ fn tweak_resources(t: &Tweaks, out: &mut Resources) -> Result<()> {
     }
 
     const WINDOWS_UPDATE: &str = r"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate";
+    if let Some(on) = t.enable_automatic_updates {
+        policy(
+            out,
+            on,
+            &format!(r"{WINDOWS_UPDATE}\AU"),
+            "NoAutoUpdate",
+            1,
+            &[],
+        )?;
+    }
     if let Some(on) = t.restart_for_updates_while_signed_in {
         policy(
             out,
@@ -965,6 +980,7 @@ tweaks:
   enableIpv6Tunnels: false
   enableDeliveryOptimization: false
   warnOnRdpFiles: false
+  enableAutomaticUpdates: false
   restartForUpdatesWhileSignedIn: false
   includeDriversInUpdates: false
   enableRecall: false
@@ -984,7 +1000,7 @@ tweaks:
         .unwrap();
         let mut out = Resources::new();
         resources(&config.tweaks, &mut out).unwrap();
-        assert_eq!(out.len(), 41);
+        assert_eq!(out.len(), 42);
         assert!(out.iter().any(|r| r.needs_admin()));
     }
 
