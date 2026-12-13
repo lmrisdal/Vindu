@@ -431,6 +431,21 @@ scheduledTasks:
     trigger: daily
     time: "18:00" # HH:MM, for daily
 
+# Files to write onto the machine, keyed by a name of your choice. false
+# deletes the target.
+files:
+  some_settings:
+    enable: true
+    target: '%APPDATA%\App\some_settings.json'
+    # set either a source file or inline text
+    source: some_settings/some_settings.json # relative to this file
+    text: |
+      {
+        "theme": "dark",
+        "fonts": ["Cascadia Code", "Consolas"],
+        "path": "C:\\Users\\me"
+      }
+
 # Escape hatch for anything without an option in `settings`, keyed by key
 # path, then value name. A number is written as REG_DWORD, text as REG_SZ.
 registry:

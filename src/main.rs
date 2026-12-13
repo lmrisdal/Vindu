@@ -7,6 +7,7 @@ mod effects;
 mod elevate;
 mod export;
 mod features;
+mod files;
 mod http;
 mod media;
 mod modules;

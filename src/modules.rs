@@ -3,11 +3,12 @@
 //! Services and raw registry values map directly; `packages` live in
 //! `src/packages/`, `programs` in `src/programs/` (their packages go through
 //! `packages`), `settings` areas in `src/settings/`, one file per area,
-//! `tweaks` in `src/tweaks.rs`, `scheduledTasks` in `src/scheduled_tasks.rs`
-//! and `wsl` in `src/wsl/`.
+//! `tweaks` in `src/tweaks.rs`, `scheduledTasks` in `src/scheduled_tasks.rs`,
+//! `files` in `src/files.rs` and `wsl` in `src/wsl/`.
 
 use anyhow::Result;
 
+use crate::files;
 use crate::packages;
 use crate::programs;
 use crate::registry::RegistryValue;
@@ -35,6 +36,8 @@ pub fn resources(
     )?;
     packages::resources(&config.packages, wanted, state.packages(), &mut out)?;
     out.extend(program_settings);
+    // After packages, so a file can go into an app's folder once it exists.
+    files::resources(&config.files, &mut out)?;
     settings::resources(&config.settings, &mut out)?;
     tweaks::resources(&config.tweaks, &mut out)?;
     for (name, startup) in &config.services {

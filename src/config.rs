@@ -64,6 +64,12 @@ pub struct Config {
     #[serde(default)]
     pub scheduled_tasks: BTreeMap<String, crate::scheduled_tasks::Task>,
 
+    /// Files to write onto the machine, keyed by a name of your choice:
+    /// a `target` path and its content, from a `source` file next to the
+    /// config or inline `text`.
+    #[serde(default)]
+    pub files: BTreeMap<String, crate::files::File>,
+
     /// Raw registry values, for anything without an option in `settings`.
     /// Keyed by key path (`HKCU\...`, `HKLM\...` or `HKU\...`), then by
     /// value name.
@@ -192,6 +198,7 @@ impl Loader {
         let base = path.parent().unwrap_or(Path::new(""));
         resolve_script_paths(&mut map, base);
         resolve_module_paths(&mut map, base);
+        resolve_file_paths(&mut map, base);
         self.stack.push((key, path.to_path_buf()));
         for import in &config.imports {
             // Windows paths: keep separators consistent in messages.
@@ -327,6 +334,21 @@ fn resolve_module_paths(map: &mut Mapping, base: &Path) {
     };
     for (_, source) in modules.iter_mut() {
         if let Value::String(path) = source {
+            *path = base.join(path.replace('/', "\\")).display().to_string();
+        }
+    }
+}
+
+/// Makes the `source` paths in `files` absolute, so they stay right after
+/// merging.
+fn resolve_file_paths(map: &mut Mapping, base: &Path) {
+    let Some(Value::Mapping(files)) = map.get_mut("files") else {
+        return;
+    };
+    for (_, file) in files.iter_mut() {
+        if let Value::Mapping(file) = file
+            && let Some(Value::String(path)) = file.get_mut("source")
+        {
             *path = base.join(path.replace('/', "\\")).display().to_string();
         }
     }
@@ -590,6 +612,28 @@ registry:
         assert_eq!(
             scripts["c"].source().unwrap(),
             ScriptSource::Inline("echo\nhi".into())
+        );
+    }
+
+    #[test]
+    fn file_sources_are_relative_to_their_file() {
+        let dir = temp_dir(
+            "files",
+            &[
+                ("vindu.yaml", "imports: [fan/fan.yaml]\n"),
+                (
+                    "fan/fan.yaml",
+                    "files: { fan: { enable: true, target: 'C:\\Fan\\a.json', source: configs/a.json } }\n",
+                ),
+            ],
+        );
+        let cfg = Config::load(&dir.join("vindu.yaml")).unwrap();
+        assert_eq!(
+            cfg.files["fan"].source.as_deref().unwrap(),
+            dir.join("fan")
+                .join(r"configs\a.json")
+                .display()
+                .to_string()
         );
     }
 

@@ -3,6 +3,13 @@
   "title": "Config",
   "type": "object",
   "properties": {
+    "files": {
+      "description": "Files to write onto the machine, keyed by a name of your choice:\na `target` path and its content, from a `source` file next to the\nconfig or inline `text`.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/File"
+      }
+    },
     "imports": {
       "description": "Other config files to merge into this one, relative to this file. A\nfolder imports every `.yaml`/`.yml` file in it. Sections merge key by\nkey; a setting given different values in two files is an error.",
       "type": "array",
@@ -1031,6 +1038,46 @@
           "type": "string",
           "const": "automatic"
         }
+      ]
+    },
+    "File": {
+      "description": "A file to write onto the machine.",
+      "type": "object",
+      "properties": {
+        "enable": {
+          "description": "`true` writes the file; `false` deletes it.",
+          "type": "boolean"
+        },
+        "overwrite": {
+          "description": "Whether a target with other content is replaced. `false` only\ncreates the file when it is missing, and leaves later changes to it\nalone. Default: `true`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "The file to copy, relative to the config file that lists it. Give\n`source` or `text`, not both.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target": {
+          "description": "Where the file goes, e.g. `%APPDATA%\\App\\settings.json`.\nEnvironment variables (`%VAR%`) are expanded and missing folders are\ncreated.",
+          "type": "string"
+        },
+        "text": {
+          "description": "The file's content, written inline. Give `source` or `text`, not\nboth.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "enable",
+        "target"
       ]
     },
     "Gaming": {

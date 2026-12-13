@@ -460,15 +460,15 @@ mod tests {
   distros:
     Debian: true
     Ubuntu-24.04:
-      user: lars
+      user: me
       enableSystemd: true
       wslConf:
         automount: { options: metadata, mountFsTab: false }
       apt: { git: true, build-essential: true }
       docker: true
-      git: { userName: Lars, pullRebase: true, extraConfig: { core.autocrlf: input } }
+      git: { userName: Your Name, pullRebase: true, extraConfig: { core.autocrlf: input } }
       repos:
-        ~/src/vindu: git@github.com:lars/vindu.git
+        ~/src/vindu: git@github.com:me/vindu.git
       scripts:
         10-dotfiles: wsl/dotfiles.sh
         20-rust: { path: wsl/rust.sh, user: root }
@@ -489,7 +489,7 @@ mod tests {
         let wsl = config.wsl.unwrap();
         assert_eq!(wsl.distros["Debian"], Distro::default());
         let ubuntu = &wsl.distros["Ubuntu-24.04"].0;
-        assert_eq!(ubuntu.user.as_deref(), Some("lars"));
+        assert_eq!(ubuntu.user.as_deref(), Some("me"));
         assert_eq!(
             ubuntu.wsl_conf["automount"]["mountFsTab"],
             ConfValue::Bool(false)
@@ -497,9 +497,9 @@ mod tests {
         assert_eq!(ubuntu.apt.len(), 2);
         assert_eq!(ubuntu.docker, Some(true));
         let git = ubuntu.git.as_ref().unwrap();
-        assert_eq!(git.user_name.as_deref(), Some("Lars"));
+        assert_eq!(git.user_name.as_deref(), Some("Your Name"));
         assert_eq!(git.extra_config.len(), 1);
-        assert_eq!(ubuntu.repos["~/src/vindu"], "git@github.com:lars/vindu.git");
+        assert_eq!(ubuntu.repos["~/src/vindu"], "git@github.com:me/vindu.git");
         assert_eq!(
             ubuntu.scripts["10-dotfiles"].source().unwrap(),
             ScriptSource::File("wsl/dotfiles.sh".into())
