@@ -5,11 +5,9 @@
   </picture>
 </p>
 
-Vindu (Norwegian for "window") sets up a Windows machine declaratively from a YAML file. System settings, apps, debloat tweaks and more.
+Vindu (Norwegian for "window") sets up a Windows machine declaratively from a YAML file. System settings, apps, debloat tweaks and more. Inspired by [Nix](https://nixos.org) and
+[Home Manager](https://github.com/nix-community/home-manager).
 
-Inspired by [Nix](https://nixos.org) and
-[Home Manager](https://github.com/nix-community/home-manager): the machine is
-described in a file kept in Git and applied with one command.
 
 ```yaml
 packages:
