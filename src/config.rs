@@ -24,8 +24,10 @@ pub struct Config {
     /// Other config files to merge into this one, relative to this file. A
     /// folder imports every `.yaml`/`.yml` file in it. Sections merge key by
     /// key; a setting given different values in two files is an error.
+    /// A module file (one with a `module` key) adds its program to
+    /// `programs` instead; a module on the web needs `url` and its `sha256`.
     #[serde(default)]
-    pub imports: Vec<String>,
+    pub imports: Vec<Import>,
 
     /// Apps to install, one map per package manager: `winget`, `msstore`
     /// (the Microsoft Store, through winget), `scoop` and `github`; and
@@ -39,11 +41,10 @@ pub struct Config {
     #[serde(default)]
     pub programs: crate::programs::Programs,
 
-    /// Programs defined in module files rather than in vindu, keyed by the
-    /// program's name under `programs`. A path is relative to the config
-    /// file; a module on the web needs `url` and its `sha256`.
-    #[serde(default)]
-    pub modules: BTreeMap<String, crate::programs::module::Source>,
+    /// Module files found among the imports, filled in by [`Config::load`].
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub modules: Vec<crate::modules::Source>,
 
     /// Windows settings.
     #[serde(default)]
@@ -86,6 +87,16 @@ pub struct Config {
     pub install: Option<crate::media::Install>,
 }
 
+/// A file or folder to import.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum Import {
+    /// Path of a config file, module file or folder, relative to this file.
+    Path(String),
+    /// A module file on the web.
+    Url(crate::modules::UrlSource),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum RegistryData {
@@ -116,7 +127,10 @@ impl Config {
         if !conflicts.is_empty() {
             bail!("conflicting settings:\n  {}", conflicts.join("\n  "));
         }
-        Self::from_value(Value::Mapping(loader.merged)).context("invalid merged config")
+        let mut config =
+            Self::from_value(Value::Mapping(loader.merged)).context("invalid merged config")?;
+        config.modules = loader.modules;
+        Ok(config)
     }
 
     /// Deserializes a merged config, keeping the `settings` tree as written.
@@ -150,6 +164,8 @@ fn parse_value(text: &str) -> Result<Value> {
 struct Loader {
     merged: Mapping,
     merger: Merger,
+    /// Module files among the imports, in import order.
+    modules: Vec<crate::modules::Source>,
     /// Canonical paths already merged; a file imported twice is loaded once.
     loaded: HashSet<PathBuf>,
     /// Files currently being loaded (canonical, as written), to catch cycles.
@@ -183,6 +199,12 @@ impl Loader {
             .with_context(|| format!("could not read config file {}", path.display()))?;
         let invalid = || format!("invalid config in {}", path.display());
         let value = parse_value(&text).with_context(invalid)?;
+        if crate::modules::is_module(&value) {
+            // Checked when modules are loaded, which may download others.
+            self.modules
+                .push(crate::modules::Source::Path(path.to_path_buf()));
+            return Ok(());
+        }
         // Check the file on its own first, so errors name the file. Parse the
         // text rather than `value` so errors keep the key and line number.
         let config: Config = if value == Value::Mapping(Mapping::new()) {
@@ -197,13 +219,21 @@ impl Loader {
 
         let base = path.parent().unwrap_or(Path::new(""));
         resolve_script_paths(&mut map, base);
-        resolve_module_paths(&mut map, base);
         resolve_file_paths(&mut map, base);
         self.stack.push((key, path.to_path_buf()));
         for import in &config.imports {
-            // Windows paths: keep separators consistent in messages.
-            self.load(&base.join(import.replace('/', "\\")))
-                .with_context(|| format!("in imports of {}", path.display()))?;
+            match import {
+                // Windows paths: keep separators consistent in messages.
+                Import::Path(import) => self
+                    .load(&base.join(import.replace('/', "\\")))
+                    .with_context(|| format!("in imports of {}", path.display()))?,
+                Import::Url(url) => {
+                    let source = crate::modules::Source::Url(url.clone());
+                    if !self.modules.contains(&source) {
+                        self.modules.push(source);
+                    }
+                }
+            }
         }
         self.stack.pop();
 
@@ -327,18 +357,6 @@ fn resolve_script_paths(map: &mut Mapping, base: &Path) {
     }
 }
 
-/// Makes the paths in `modules` absolute, so they stay right after merging.
-fn resolve_module_paths(map: &mut Mapping, base: &Path) {
-    let Some(Value::Mapping(modules)) = map.get_mut("modules") else {
-        return;
-    };
-    for (_, source) in modules.iter_mut() {
-        if let Value::String(path) = source {
-            *path = base.join(path.replace('/', "\\")).display().to_string();
-        }
-    }
-}
-
 /// Makes the `source` paths in `files` absolute, so they stay right after
 /// merging.
 fn resolve_file_paths(map: &mut Mapping, base: &Path) {
@@ -425,9 +443,9 @@ pub fn json_schema() -> String {
     serde_json::to_string_pretty(&schema).expect("schema serializes")
 }
 
-/// The JSON schema with the programs of `modules` added under `programs`,
+/// The JSON schema with the programs of imported modules added under `programs`,
 /// which then allows no others.
-pub fn json_schema_with(modules: &BTreeMap<String, crate::programs::module::Loaded>) -> String {
+pub fn json_schema_with(modules: &BTreeMap<String, crate::modules::Loaded>) -> String {
     let mut schema =
         serde_json::to_value(schemars::schema_for!(Config)).expect("schema serializes");
     let programs = &mut schema["$defs"]["Programs"];
@@ -739,6 +757,73 @@ registry:
             err.contains("invalid config in") && err.contains("other.yaml"),
             "{err}"
         );
+    }
+
+    #[test]
+    fn imports_tell_modules_from_configs() {
+        let dir = temp_dir(
+            "modules",
+            &[
+                (
+                    "vindu.yaml",
+                    "imports: [tool.yaml, more, { url: 'https://example.com/web.yaml', sha256: '' }]\n\
+                     programs: { tool: { enable: true } }\n",
+                ),
+                ("tool.yaml", "module: tool\npackage: winget:Acme.Tool\n"),
+                ("more/other.yaml", "module: other\n"),
+                (
+                    "more/config.yaml",
+                    "settings: { mouse: { acceleration: false } }\n",
+                ),
+            ],
+        );
+        let cfg = Config::load(&dir.join("vindu.yaml")).unwrap();
+        assert_eq!(cfg.settings.mouse.unwrap().acceleration, Some(false));
+        assert_eq!(cfg.modules.len(), 3);
+        let local: Vec<_> = cfg.modules[..2]
+            .iter()
+            .filter_map(|m| match m {
+                crate::modules::Source::Path(p) => Some(p.clone()),
+                _ => None,
+            })
+            .collect();
+        let loaded = crate::modules::load(&cfg.modules[..2], &crate::programs::built_in()).unwrap();
+        assert_eq!(loaded.keys().collect::<Vec<_>>(), ["other", "tool"]);
+        assert_eq!(local[0], dir.join("tool.yaml"));
+        assert!(matches!(
+            &cfg.modules[2],
+            crate::modules::Source::Url(u) if u.url == "https://example.com/web.yaml"
+        ));
+    }
+
+    #[test]
+    fn module_problems_are_errors() {
+        let dir = temp_dir(
+            "module-errors",
+            &[
+                ("vindu.yaml", "imports: [a.yaml, b.yaml, git.yaml]\n"),
+                ("a.yaml", "module: tool\n"),
+                ("b.yaml", "module: Tool\n"),
+                ("git.yaml", "module: git\n"),
+                ("old.yaml", "modules: { tool: a.yaml }\n"),
+                ("mixed.yaml", "module: tool\nsettings: {}\n"),
+            ],
+        );
+        let load = |files: &[&str]| {
+            let sources: Vec<_> = files
+                .iter()
+                .map(|f| crate::modules::Source::Path(dir.join(f)))
+                .collect();
+            let err = crate::modules::load(&sources, &crate::programs::built_in())
+                .err()
+                .expect("an error");
+            format!("{err:#}")
+        };
+        assert!(load(&["a.yaml", "b.yaml"]).contains("also defined"));
+        assert!(load(&["git.yaml"]).contains("built-in program"));
+        assert!(load(&["mixed.yaml"]).contains("unknown field `settings`"));
+        // The old `modules` section is gone.
+        assert!(load_err(&dir.join("old.yaml")).contains("unknown field `modules`"));
     }
 
     #[test]

@@ -5,13 +5,13 @@ description: Define a program Vindu doesn't know in a YAML file, with its packag
 
 A module adds a program to `programs` without changing Vindu. It is a YAML file that says which
 package to install, which options the program takes, and what each option changes on the machine.
-Once the config lists it in [`modules`](/Vindu/reference/config-file/#modules), the program works
+Once the config [imports](/Vindu/reference/config-file/#modules) it, the program works
 like a built-in one: `plan` shows its changes, `enable: false` uninstalls it, and dropping it
 uninstalls the package Vindu installed.
 
 ```yaml title="vindu.yaml"
-modules:
-  vscode: modules/vscode.yaml
+imports:
+  - modules/vscode.yaml
 
 programs:
   vscode:
@@ -21,6 +21,7 @@ programs:
 ```
 
 ```yaml title="modules/vscode.yaml"
+module: vscode
 description: Visual Studio Code, with a few of its user settings
 package: winget:Microsoft.VisualStudioCode
 
@@ -48,6 +49,12 @@ resources:
   ~ programs.vscode: %APPDATA%\Code\User\settings.json editor.fontSize: 12 -> 14
   + programs.vscode: %APPDATA%\Code\User\settings.json telemetry.telemetryLevel: "off"
 ```
+
+## `module`
+
+The program's name under `programs`, required. It is also what makes the file a module: an
+imported file with `module` is a module, one without it is a config file. Two modules can't
+define the same program, and a module can't use the name of a built-in program.
 
 ## The program's config
 
@@ -178,6 +185,6 @@ keys from the JSON or INI file, deletes the file, or runs `undo`, which a `run` 
 
 ## Sharing a module
 
-A module can be put anywhere on the web and listed with its `url` and `sha256`; see
-[`modules`](/Vindu/reference/config-file/#modules). Read a module before you use it: its `run`
+A module can be put anywhere on the web and imported with its `url` and `sha256`; see
+[Modules](/Vindu/reference/config-file/#modules). Read a module before you use it: its `run`
 commands run as you.

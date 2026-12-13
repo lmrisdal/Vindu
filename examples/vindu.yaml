@@ -2,10 +2,14 @@
 
 # Merge in other config files, relative to this one. A folder imports every
 # .yaml/.yml file in it. Sections merge key by key; a setting given two
-# different values is an error.
-# imports:
-#   - ./apps.yaml
-#   - ./desktop
+# different values is an error. A module file adds a program vindu doesn't
+# know to programs; see examples/modules/vscode.yaml for what one holds.
+imports:
+  # - ./apps.yaml
+  # - ./desktop
+  - modules/vscode.yaml # a module: adds programs.vscode
+  # - url: https://raw.githubusercontent.com/me/modules/main/some-tool.yaml # a module on the web, pinned by its SHA-256
+  #   sha256: "" # left empty, plan says what it is
 
 # Apps to install, one map per package manager, keyed by that manager's id.
 # true installs the app, false uninstalls it.
@@ -101,20 +105,12 @@ programs:
     opacity: 100 # 0 to 100; default: 100
     extraSettings: # any other setting, by its path in settings.json
       profiles.defaults.bellStyle: none
-  vscode: # a program from a module (see modules below)
+  vscode: # a program from a module (see imports above)
     enable: true
     fontSize: 14
     formatOnSave: true
     autoSave: onFocusChange
     disableTelemetry: true
-
-# Programs vindu doesn't know, defined in module files and set up under
-# programs.<name>. See examples/modules/vscode.yaml for what a module holds.
-modules:
-  vscode: modules/vscode.yaml # relative to this file
-  # someTool: # a module on the web, pinned by its SHA-256
-  #   url: https://raw.githubusercontent.com/me/modules/main/some-tool.yaml
-  #   sha256: "" # left empty, plan says what it is
 
 # Windows settings, grouped by the part of Windows they belong to. Every
 # option is optional; leave out what you don't want vindu to manage.
@@ -437,8 +433,8 @@ files:
   some_settings:
     enable: true
     target: '%APPDATA%\App\some_settings.json'
-    # set either a source file or inline text
-    source: some_settings/some_settings.json # relative to this file
+    # either a source file or inline text
+    # source: some_settings/some_settings.json # relative to this file
     text: |
       {
         "theme": "dark",

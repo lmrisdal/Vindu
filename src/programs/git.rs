@@ -8,7 +8,8 @@ use anyhow::{Context as _, Result, bail};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::{Package, gitconfig};
+use super::Package;
+use crate::formats::gitconfig;
 use crate::packages::{Spec, Wanted};
 use crate::resource::{Context, Resource, Status};
 

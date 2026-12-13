@@ -62,7 +62,7 @@ cd docs && npm run dev         # docs site at localhost:4321/vindu (needs Node 2
 | Path | Purpose |
 |---|---|
 | `src/config.rs` | Top-level config types, `imports` loading and merging. With `src/settings/`, the source of truth for the YAML format and `schema.json` |
-| `src/modules.rs` | Turns the config into resources (packages, settings, raw registry) |
+| `src/sections.rs` | Turns each config section into resources (packages, settings, raw registry) |
 | `src/settings/` | One file per `settings.<area>`: its config struct and `resources` function; `mod.rs` lists the areas, has the per-option `Setting` wrapper and `dword`/`string`/`absent`/`bits`/`flag` helpers |
 | `src/resource.rs` | `Resource` trait (`label`, `check`, `apply`, `effects`), `Status`, `Effect`, shared `Context` |
 | `src/tweaks.rs` | `tweaks` section: its config struct and `resources`, wrapped per option like settings |
@@ -72,11 +72,12 @@ cd docs && npm run dev         # docs site at localhost:4321/vindu (needs Node 2
 | `src/files.rs` | `files` section: named files written to a `target` from a `source` file or inline `text`, compared byte for byte |
 | `src/registry.rs` | Registry resources (value, absent value or key, DWORD bits) and hive/path parsing |
 | `src/packages/` | `packages` section. `mod.rs`: config types (one map per manager); `winget.rs`: winget and Store apps (one `winget export` to check everything, `winget install`/`uninstall` per package); `scoop.rs`: scoop buckets and apps (checked in scoop's folder, changed through `scoop`), and scoop itself as the app `scoop` (`packages.scoop.enable`, required in a `scoop` section and needed by anything installed with scoop; installed from get.scoop.sh); `github.rs`: portable apps from GitHub releases (`.exe` or `.zip`) in `%LOCALAPPDATA%\vindu\apps\<repo>`, added to the user PATH and kept at the latest release |
-| `src/wsl/` | `wsl` section. `mod.rs`: config types, installing WSL and distros (via `wsl.exe`, checked in the `Lxss` registry key); `wslconfig.rs`: `.wslconfig`; `distro.rs`: user, `wsl.conf`, apt and scripts inside a distro (commands run as root through `wsl --exec`); `ini.rs`: INI editing |
+| `src/wsl/` | `wsl` section. `mod.rs`: config types, installing WSL and distros (via `wsl.exe`, checked in the `Lxss` registry key); `wslconfig.rs`: `.wslconfig`; `distro.rs`: user, `wsl.conf`, apt and scripts inside a distro (commands run as root through `wsl --exec`) |
 | `src/http.rs` | HTTPS GET through WinHTTP, and SHA-256 through BCrypt |
-| `src/programs/module.rs` | `modules` section: programs defined in YAML module files (local, or a URL pinned by SHA-256 and cached in `%LOCALAPPDATA%\vindu\modules`), their options checked and turned into registry, JSON, INI, file and PowerShell resources. Not to be confused with `src/modules.rs` |
+| `src/modules.rs` | Programs defined in YAML module files (a file with a `module` key, the program's name), found among `imports` (local, or a URL pinned by SHA-256 and cached in `%LOCALAPPDATA%\vindu\modules`), their options checked and turned into registry, JSON, INI, file and PowerShell resources |
 | `src/state.rs` | State file: packages vindu installed, per config file, so they can be removed once dropped |
-| `src/programs/` | `programs` section, one file per program (`git.rs`, `windows_terminal.rs`); `gitconfig.rs` and `jsonc.rs` read and edit git config and JSON-with-comments files in place, keeping comments and formatting |
+| `src/programs/` | `programs` section: `mod.rs` and one file per built-in program (`git.rs`, `windows_terminal.rs`), nothing else |
+| `src/formats/` | Reading and in-place editing of config files, keeping comments and formatting: `jsonc.rs` (JSON with comments), `gitconfig.rs`, `ini.rs` |
 | `src/media/` | `vindu media` and the `install` section. `install.rs`: config types; `unattend.rs`: `autounattend.xml`; `wim.rs`: editions in `install.wim`; `iso.rs`: attaching the ISO (virtual disk API) and writing the new one (IMAPI2); `specialize.rs`: `vindu setup --specialize`, run in Setup's specialize pass before any account exists (HKCU goes to the default user's `NTUSER.DAT`, loaded under `HKLM\vindu_USER`, which `registry.rs` redirects to while loaded); `setup.rs`: `vindu setup`, the first sign-ins (scheduled task, automatic sign-in, restarts). A resource says through `Resource::specialize` whether it can run there |
 | `src/effects.rs` | One-off actions after apply (live mouse update, Explorer and WSL restarts) |
 | `src/export.rs` | `vindu export`: writes a config from the machine's current state. Settings and tweaks are read generically (`settings::capture_option`): an option's value is the candidate (`true`/`false`, enum names, schema `examples`, or what its resources currently hold) whose resources all match. A text option with a strict format needs a `#[schemars(example = ...)]` to be exportable. |
@@ -92,7 +93,7 @@ cd docs && npm run dev         # docs site at localhost:4321/vindu (needs Node 2
 ## Conventions
 
 - **Config layout:** the top level is `imports`, `packages`, `programs`,
-  `modules`, `settings`, `tweaks`, `services`, `scheduledTasks`, `files`, `registry`, `wsl` and
+  `settings`, `tweaks`, `services`, `scheduledTasks`, `files`, `registry`, `wsl` and
   `install`. Options with a page in Settings
   go in `settings`; ones without (policies, boot and hardware behavior) go in
   `tweaks`, flat, as `tweaks.<option>`. A policy tweak turned back to the

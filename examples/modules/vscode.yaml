@@ -1,5 +1,6 @@
 # A module: a program vindu doesn't know, defined here and set up under
-# `programs.vscode` once the config lists it in `modules`.
+# `programs.vscode` once the config imports this file.
+module: vscode # the program's name under programs; makes this file a module
 description: Visual Studio Code, with a few of its user settings
 package: winget:Microsoft.VisualStudioCode # default; `programs.vscode.package` can override it
 # requires: [winget:Git.Git] # other packages the program needs, installed with it

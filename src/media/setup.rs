@@ -67,7 +67,7 @@ pub fn specialize(config: &Path) -> Result<ExitCode> {
     say("vindu setup --specialize: applying what doesn't need an account.");
     let result = (|| -> Result<super::specialize::Outcome> {
         let state = crate::state::State::load(config)?;
-        let resources = crate::modules::resources(&crate::config::Config::load(config)?, &state)?;
+        let resources = crate::sections::resources(&crate::config::Config::load(config)?, &state)?;
         super::specialize::run(&resources, &mut say)
     })();
     match result {

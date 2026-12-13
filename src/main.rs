@@ -8,6 +8,7 @@ mod elevate;
 mod export;
 mod features;
 mod files;
+mod formats;
 mod http;
 mod media;
 mod modules;
@@ -17,6 +18,7 @@ mod progress;
 mod registry;
 mod resource;
 mod scheduled_tasks;
+mod sections;
 mod services;
 mod settings;
 mod state;
@@ -129,7 +131,7 @@ enum Cmd {
     },
     /// Print the JSON schema for the config file (for editor autocomplete).
     Schema {
-        /// Also describe the programs of the modules this config lists.
+        /// Also describe the programs of the modules this config imports.
         #[arg(short, long)]
         config: Option<PathBuf>,
     },
@@ -161,10 +163,8 @@ fn run(cli: Cli) -> Result<ExitCode> {
             let schema = match config {
                 None => config::json_schema(),
                 Some(path) => {
-                    let modules = programs::module::load(
-                        &Config::load(&path)?.modules,
-                        &programs::built_in(),
-                    )?;
+                    let modules =
+                        modules::load(&Config::load(&path)?.modules, &programs::built_in())?;
                     config::json_schema_with(&modules)
                 }
             };
@@ -251,7 +251,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         }
         Cmd::Plan(common) => {
             let mut state = State::load(&common.config)?;
-            let resources = modules::resources(&Config::load(&common.config)?, &state)?;
+            let resources = sections::resources(&Config::load(&common.config)?, &state)?;
             execute(&common, &resources, &mut state, None)
         }
         Cmd::Apply {
@@ -263,7 +263,7 @@ fn run(cli: Cli) -> Result<ExitCode> {
         } => {
             let own_window = elevated_from.is_some_and(|pid| !elevate::attach_console(pid));
             let mut state = State::load(&common.config)?;
-            let resources = modules::resources(&Config::load(&common.config)?, &state)?;
+            let resources = sections::resources(&Config::load(&common.config)?, &state)?;
             let restarts = Restarts {
                 explorer: restart_explorer,
                 wsl: restart_wsl,

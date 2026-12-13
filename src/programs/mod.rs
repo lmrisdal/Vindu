@@ -9,9 +9,6 @@
 pub mod altsnap;
 pub mod edge;
 pub mod git;
-pub mod gitconfig;
-pub mod jsonc;
-pub mod module;
 pub mod onedrive;
 pub mod tailscale;
 pub mod windows_terminal;
@@ -28,7 +25,7 @@ use crate::packages::{Spec, Wanted};
 use crate::resource::Resource;
 
 /// Apps that vindu installs and configures, keyed by program: the built-in
-/// ones, and any defined by a module in `modules`.
+/// ones, and any defined by an imported module.
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Programs {
@@ -126,7 +123,7 @@ fn wanted(
 /// Adds each program's package to `packages` and its settings to `out`.
 pub fn resources(
     programs: &Programs,
-    modules: &BTreeMap<String, module::Loaded>,
+    modules: &BTreeMap<String, crate::modules::Loaded>,
     packages: &mut Vec<Wanted>,
     out: &mut Vec<Box<dyn Resource>>,
 ) -> Result<()> {
@@ -153,11 +150,11 @@ pub fn resources(
             let mut known = built_in();
             known.extend(modules.keys().cloned());
             bail!(
-                "programs.{name}: no such program; programs are {}, or add a module for it to `modules`",
+                "programs.{name}: no such program; programs are {}, or import a module for it",
                 known.join(", ")
             );
         };
-        module::resources(name, loaded, value, packages, out)?;
+        crate::modules::resources(name, loaded, value, packages, out)?;
     }
     Ok(())
 }

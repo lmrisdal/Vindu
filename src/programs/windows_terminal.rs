@@ -13,7 +13,8 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Package, jsonc};
+use super::Package;
+use crate::formats::jsonc;
 use crate::packages::{Spec, Wanted};
 use crate::resource::{Context, Resource, Status};
 

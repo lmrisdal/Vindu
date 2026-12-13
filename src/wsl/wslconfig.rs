@@ -7,7 +7,7 @@ use anyhow::{Context as _, Result};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::ini;
+use crate::formats::ini;
 use crate::resource::{Context, Effect, Resource, Status};
 
 /// `.wslconfig` settings, named as in the WSL Settings app.

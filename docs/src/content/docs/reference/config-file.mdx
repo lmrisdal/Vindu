@@ -3,13 +3,12 @@ title: Config File
 description: The top-level sections of vindu.yaml.
 ---
 
-A config file has twelve top-level sections, all optional:
+A config file has eleven top-level sections, all optional:
 
 ```yaml
-imports: [] # other config files to merge in
+imports: [] # other config files and modules to merge in
 packages: {} # apps to install with winget, scoop or from GitHub releases
 programs: {} # apps to install and configure
-modules: {} # programs defined in module files
 settings: {} # Windows settings
 tweaks: {} # changes without a page in Settings
 services: {} # startup type of Windows services
@@ -36,13 +35,34 @@ Other config files to merge into this one, relative to this file. A folder impor
 and `.yml` file in it. Sections merge key by key; an option given different values in two files
 is an error.
 
-- **Type:** list of paths
-
 ```yaml
 imports:
   - ./apps.yaml
   - ./desktop
+  - modules/vscode.yaml # a module: adds programs.vscode
+  - url: https://raw.githubusercontent.com/me/modules/main/some-tool.yaml
+    sha256: 9b2f6e0c... # required for a URL
 ```
+
+- **Type:** list of paths, or `url` and `sha256`
+
+### Modules
+
+A module file, one that starts with `module: <name>`, defines a program Vindu doesn't know:
+importing it adds `programs.<name>`. It says which package to install, which options the program
+takes, and what they turn into. See [Writing a Module](/Vindu/guides/modules/) for the file format.
+A folder can hold modules and config files alike.
+
+A module can also come from the web, with its `url` and `sha256`; only modules can be imported
+from a URL. The hash is required because a module can run commands: it means the module can't
+change without you seeing it. Leave it empty (`sha256: ""`) and `plan` says what it is; read the
+file, then copy the hash in. To update, change the URL (or empty the hash) and do the same. A
+downloaded module is kept in `%LOCALAPPDATA%\vindu\modules`, so `plan` and `apply` don't
+download it again.
+
+Two modules can't define the same program, and a module can't use the name of a built-in program.
+Once a config imports modules, `vindu schema -c vindu.yaml` writes a schema that also covers their
+options.
 
 ## `packages`
 
@@ -322,36 +342,6 @@ programs:
 
 Each program's options are on its own page under **Programs** in the sidebar. A program Vindu
 doesn't know can be added with a [module](#modules).
-
-## `modules`
-
-Programs defined in module files instead of in Vindu, keyed by the name the program gets under
-`programs`. A module says which package to install, which options the program takes, and what
-they turn into. See [Writing a Module](/Vindu/guides/modules/) for the file format.
-
-```yaml
-modules:
-  vscode: modules/vscode.yaml # relative to this file
-  someTool:
-    url: https://raw.githubusercontent.com/me/modules/main/some-tool.yaml
-    sha256: 9b2f6e0c... # required for a URL
-
-programs:
-  vscode:
-    enable: true
-    fontSize: 14
-```
-
-- **Type:** map of program name → path, or `url` and `sha256`
-
-A module on the web must give its `sha256`, because a module can run commands: the hash means it
-can't change without you seeing it. Leave it empty (`sha256: ""`) and `plan` says what it is;
-read the file, then copy the hash in. To update, change the URL (or empty the hash) and do the
-same. A downloaded module is kept in `%LOCALAPPDATA%\vindu\modules`, so `plan` and `apply` don't
-download it again.
-
-A module can't use the name of a built-in program. Once a config has modules,
-`vindu schema -c vindu.yaml` writes a schema that also covers their options.
 
 ## `settings`
 

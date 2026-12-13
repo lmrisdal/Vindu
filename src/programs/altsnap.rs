@@ -17,9 +17,9 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::Package;
+use crate::formats::ini;
 use crate::packages::{Spec, Wanted, scoop};
 use crate::resource::{Context, Effect, Resource, Status};
-use crate::wsl::ini;
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]

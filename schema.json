@@ -11,11 +11,10 @@
       }
     },
     "imports": {
-      "description": "Other config files to merge into this one, relative to this file. A\nfolder imports every `.yaml`/`.yml` file in it. Sections merge key by\nkey; a setting given different values in two files is an error.",
+      "description": "Other config files to merge into this one, relative to this file. A\nfolder imports every `.yaml`/`.yml` file in it. Sections merge key by\nkey; a setting given different values in two files is an error.\nA module file (one with a `module` key) adds its program to\n`programs` instead; a module on the web needs `url` and its `sha256`.",
       "type": "array",
-      "default": [],
       "items": {
-        "type": "string"
+        "$ref": "#/$defs/Import"
       }
     },
     "install": {
@@ -28,13 +27,6 @@
           "type": "null"
         }
       ]
-    },
-    "modules": {
-      "description": "Programs defined in module files rather than in vindu, keyed by the\nprogram's name under `programs`. A path is relative to the config\nfile; a module on the web needs `url` and its `sha256`.",
-      "type": "object",
-      "additionalProperties": {
-        "$ref": "#/$defs/Source"
-      }
     },
     "packages": {
       "description": "Apps to install, one map per package manager: `winget`, `msstore`\n(the Microsoft Store, through winget), `scoop` and `github`; and\n`appx`, app packages to remove.",
@@ -1335,6 +1327,19 @@
         }
       ]
     },
+    "Import": {
+      "description": "A file or folder to import.",
+      "anyOf": [
+        {
+          "description": "Path of a config file, module file or folder, relative to this file.",
+          "type": "string"
+        },
+        {
+          "description": "A module file on the web.",
+          "$ref": "#/$defs/UrlSource"
+        }
+      ]
+    },
     "IniValue": {
       "description": "A value in `AltSnap.ini`: text, a number or a boolean.",
       "anyOf": [
@@ -2580,7 +2585,7 @@
       "additionalProperties": false
     },
     "Programs": {
-      "description": "Apps that vindu installs and configures, keyed by program: the built-in\nones, and any defined by a module in `modules`.",
+      "description": "Apps that vindu installs and configures, keyed by program: the built-in\nones, and any defined by an imported module.",
       "type": "object",
       "properties": {
         "altsnap": {
@@ -3218,19 +3223,6 @@
       "enum": [
         "windowsDefault",
         "noSounds"
-      ]
-    },
-    "Source": {
-      "description": "Where a module file comes from.",
-      "anyOf": [
-        {
-          "description": "Path of the module file, relative to the config file that lists it.",
-          "type": "string"
-        },
-        {
-          "description": "A module file on the web.",
-          "$ref": "#/$defs/UrlSource"
-        }
       ]
     },
     "Start": {

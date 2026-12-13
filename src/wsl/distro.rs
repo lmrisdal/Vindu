@@ -396,7 +396,7 @@ impl Resource for WslConfKey {
         if !is_registered(&self.distro) {
             return Ok(after_install(&self.value));
         }
-        let current = super::ini::get(&self.read(ctx)?, &self.section, &self.key);
+        let current = crate::formats::ini::get(&self.read(ctx)?, &self.section, &self.key);
         Ok(match current {
             Some(c) if c.eq_ignore_ascii_case(&self.value) => Status::Ok,
             current => Status::Change {
@@ -407,7 +407,8 @@ impl Resource for WslConfKey {
     }
 
     fn apply(&self, ctx: &mut Context) -> Result<()> {
-        let text = super::ini::set(&self.read(ctx)?, &self.section, &self.key, &self.value);
+        let text =
+            crate::formats::ini::set(&self.read(ctx)?, &self.section, &self.key, &self.value);
         root_sh(
             &self.distro,
             "cat > /etc/wsl.conf",
