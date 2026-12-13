@@ -1,0 +1,25 @@
+---
+title: Removing Preinstalled Apps
+description: A ready-made list of preinstalled apps that are safe to remove.
+---
+
+import { Code } from "@astrojs/starlight/components";
+import debloat from "../../../../../examples/debloat.yaml?raw";
+
+Windows comes with apps many people never use, and PC makers often add their own. The file below
+lists the ones that are safe to remove, taken from the "safe" list of
+[Win11Debloat](https://github.com/Raphire/Win11Debloat). Save it as `debloat.yaml` next to your
+config, delete the lines for apps you want to keep, and import it:
+
+```yaml title="vindu.yaml"
+imports:
+  - debloat.yaml
+```
+
+Removing apps needs Vindu to run as administrator. Each app is removed for every user, along with
+its provisioned copy, so it doesn't come back for new users or after feature updates. See
+[`appx`](/Vindu/reference/config-file/#appx) for how removal works.
+
+Edge and OneDrive aren't app packages: remove them with `winget` (`Microsoft.OneDrive: false`).
+
+<Code code={debloat} lang="yaml" title="debloat.yaml" />

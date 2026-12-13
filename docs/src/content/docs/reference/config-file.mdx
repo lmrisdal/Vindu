@@ -314,14 +314,8 @@ Removing an entry from the config leaves the app as it is. Without administrator
 can only see the current user's apps, so an app removed for you but still installed for another
 user or provisioned shows as already done.
 
-[`examples/debloat.yaml`](https://github.com/lmrisdal/Vindu/blob/main/examples/debloat.yaml) lists
-apps that are safe to remove, from the [Win11Debloat](https://github.com/Raphire/Win11Debloat)
-project. Copy it next to your config, delete the lines for apps you want to keep, and import it:
-
-```yaml
-imports:
-  - debloat.yaml
-```
+[Removing Preinstalled Apps](/Vindu/guides/debloat/) has a list of apps that are safe to remove,
+ready to copy and import.
 
 Edge and OneDrive aren't app packages: remove them with `winget` (`Microsoft.OneDrive: false`).
 

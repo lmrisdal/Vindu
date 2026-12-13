@@ -33,6 +33,7 @@ export default defineConfig({
           items: [
             { label: "Splitting the Config", slug: "guides/splitting-config" },
             { label: "Setting Up WSL", slug: "guides/wsl" },
+            { label: "Removing Preinstalled Apps", slug: "guides/debloat" },
             { label: "Installing Windows", slug: "guides/install-media" },
             { label: "Writing a Module", slug: "guides/modules" },
           ],
