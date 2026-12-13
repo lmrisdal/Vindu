@@ -10,6 +10,7 @@ pub mod altsnap;
 pub mod edge;
 pub mod git;
 pub mod onedrive;
+pub mod powertoys;
 pub mod tailscale;
 pub mod windows_terminal;
 
@@ -39,6 +40,9 @@ pub struct Programs {
     pub git: Option<git::Git>,
     /// Removes Microsoft OneDrive, which comes with Windows, or installs it again.
     pub onedrive: Option<onedrive::OneDrive>,
+    /// Installs Microsoft PowerToys, turns its utilities on or off, and sets
+    /// its options in its `settings.json` files.
+    pub powertoys: Option<powertoys::PowerToys>,
     /// Installs Tailscale and sets the preferences in its menu.
     pub tailscale: Option<tailscale::Tailscale>,
     /// Installs Windows Terminal and sets its options in `settings.json`.
@@ -138,6 +142,9 @@ pub fn resources(
     }
     if let Some(onedrive) = &programs.onedrive {
         onedrive::resources(onedrive, packages);
+    }
+    if let Some(powertoys) = &programs.powertoys {
+        powertoys::resources(powertoys, packages, out)?;
     }
     if let Some(tailscale) = &programs.tailscale {
         tailscale::resources(tailscale, packages, out)?;

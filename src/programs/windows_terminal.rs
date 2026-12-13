@@ -263,7 +263,7 @@ impl Resource for Setting {
 }
 
 /// Equal, counting `11` and `11.0` as the same number.
-fn same(a: &Value, b: &Value) -> bool {
+pub(super) fn same(a: &Value, b: &Value) -> bool {
     match (a.as_f64(), b.as_f64()) {
         (Some(x), Some(y)) => x == y,
         _ => a == b,

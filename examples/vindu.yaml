@@ -78,6 +78,22 @@ programs:
       url.git@github.com:.insteadOf: https://github.com/
   onedrive:
     enable: false # false removes OneDrive, keeping the OneDrive folder; true installs it again
+  powertoys: # a running PowerToys restarts after a change
+    enable: true
+    package: winget:Microsoft.PowerToys # or scoop:extras/powertoys, or none; default: winget:Microsoft.PowerToys
+    startAtLogin: true # default: false
+    runAsAdministrator: false # default: false
+    theme: system # dark, light or system; default: system
+    showTrayIcon: true # default: true
+    downloadUpdatesAutomatically: true # default: true
+    showWhatsNewAfterUpdates: false # default: true
+    utilities: # by name without spaces; those left out are turned off
+      fancyZones: true
+      powerToysRun: false
+      awake: true
+    extraSettings: # any other setting, by <utility folder>.<path in its settings.json>, or general.<key>
+      awake.properties.keepDisplayOn: true
+      general.enable_quick_access: false
   tailscale:
     enable: true
     package: winget:Tailscale.Tailscale # or none; default: winget:Tailscale.Tailscale

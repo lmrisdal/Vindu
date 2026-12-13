@@ -2469,6 +2469,92 @@
         "bestPerformance"
       ]
     },
+    "PowerToys": {
+      "type": "object",
+      "properties": {
+        "downloadUpdatesAutomatically": {
+          "description": "\"Download updates automatically\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enable": {
+          "description": "`true` installs PowerToys and manages the settings below. `false`\nuninstalls it and leaves its settings alone.",
+          "type": "boolean"
+        },
+        "extraSettings": {
+          "description": "Any other setting, keyed by the utility's folder name without spaces\n(or `general` for the general settings), then the setting's path in\nits `settings.json` with dots between keys, e.g.\n`awake.properties.keepDisplayOn` or\n`fancyZones.properties.fancyzones_shiftDrag.value`.",
+          "type": "object",
+          "additionalProperties": true,
+          "default": {}
+        },
+        "package": {
+          "description": "The package to install PowerToys from, e.g. `scoop:extras/powertoys`\n(needs `packages.scoop.enable: true` and the `extras` bucket in\n`packages.scoop.buckets`), or `none` to only manage its settings.\nDefault: `winget:Microsoft.PowerToys`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Package"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "runAsAdministrator": {
+          "description": "\"Always run as administrator\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showTrayIcon": {
+          "description": "\"Show system tray icon\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showWhatsNewAfterUpdates": {
+          "description": "\"Show the release notes after an update\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "startAtLogin": {
+          "description": "\"Run at startup\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "theme": {
+          "description": "\"App theme\" of PowerToys' own windows.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Theme"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "utilities": {
+          "description": "Which utilities are on, by name without spaces, e.g. `fancyZones`,\n`powerToysRun`, `awake` or `keyboardManager`. Utilities left out are\nturned off, including those PowerToys turns on when installed; `{}`\nturns them all off. Leave this out to keep each utility as it is.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "enable"
+      ]
+    },
     "PrimaryButton": {
       "type": "string",
       "enum": [
@@ -2626,6 +2712,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/OneDrive"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "powertoys": {
+          "description": "Installs Microsoft PowerToys, turns its utilities on or off, and sets\nits options in its `settings.json` files.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PowerToys"
             },
             {
               "type": "null"
@@ -3790,6 +3887,22 @@
         }
       },
       "additionalProperties": false
+    },
+    "Theme": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "dark",
+            "light"
+          ]
+        },
+        {
+          "description": "Follow the Windows app mode.",
+          "type": "string",
+          "const": "system"
+        }
+      ]
     },
     "Trigger": {
       "oneOf": [
