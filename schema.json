@@ -1972,6 +1972,24 @@
             "$ref": "#/$defs/AdapterOptions"
           }
         },
+        "enableIpv6Tunnels": {
+          "description": "IPv6 tunnel adapters (Teredo, 6to4 and ISATAP). Can't be `true` with\n`ipv6: disabled`. Machine-wide: needs admin. Takes effect after a\nrestart.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "ipv6": {
+          "description": "IPv6 on every network adapter. Machine-wide: needs admin. Takes\neffect after a restart.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ipv6"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "networks": {
           "description": "Settings for networks Windows remembers, keyed by the name it shows\nfor them: the Wi-Fi name, or e.g. `Network 2` for a wired network.",
           "type": [
@@ -2002,6 +2020,13 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "warnOnRdpFiles": {
+          "description": "The warning about the connections a Remote Desktop (.rdp) file asks\nfor, added in 2025. `false` goes back to the earlier, shorter\nwarning. Needs admin.",
+          "type": [
+            "boolean",
+            "null"
           ]
         }
       },
@@ -3352,7 +3377,7 @@
           ]
         },
         "network": {
-          "description": "Network & internet: proxy, sharing, adapters (DNS, metered), networks.",
+          "description": "Network & internet: proxy, sharing, adapters (DNS, metered), networks,\nIPv6, Remote Desktop files.",
           "anyOf": [
             {
               "$ref": "#/$defs/Network"
@@ -3473,7 +3498,7 @@
           ]
         },
         "windowsUpdate": {
-          "description": "Windows Update: advanced options.",
+          "description": "Windows Update: automatic updates, restarts, drivers, early updates,\nDelivery Optimization.",
           "anyOf": [
             {
               "$ref": "#/$defs/WindowsUpdate"
@@ -4279,13 +4304,6 @@
             "null"
           ]
         },
-        "enableAutomaticUpdates": {
-          "description": "Windows Update checking for, downloading and installing updates on\nits own. `false` sets a policy that leaves updating to you: Check for\nupdates in Settings still works. Windows Home may ignore it.\nMachine-wide: needs admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
         "enableClickToDo": {
           "description": "Click to Do: actions on what's on screen, on Copilot+ PCs.\nMachine-wide: needs admin.",
           "type": [
@@ -4302,13 +4320,6 @@
         },
         "enableCopilot": {
           "description": "Copilot in Windows. `false` sets policies that turn off the older\nbuilt-in Copilot, and hides \"Ask Copilot\" from Explorer's\nright-click menu. The Copilot app itself is a package: remove it in\n`packages`. Needs admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "enableDeliveryOptimization": {
-          "description": "Delivery Optimization: sharing Windows and Store updates with other\nPCs. `false` sets a policy that downloads updates from Microsoft\nonly. Machine-wide: needs admin.",
           "type": [
             "boolean",
             "null"
@@ -4337,13 +4348,6 @@
         },
         "enableHyperV": {
           "description": "Hyper-V, with its management tools (Windows features). Not on the\nHome edition. Needs admin. Takes effect after a restart.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "enableIpv6Tunnels": {
-          "description": "IPv6 tunnel adapters (Teredo, 6to4 and ISATAP). Can't be `true` with\n`ipv6: disabled`. Machine-wide: needs admin. Takes effect after a\nrestart.",
           "type": [
             "boolean",
             "null"
@@ -4433,24 +4437,6 @@
             "null"
           ]
         },
-        "includeDriversInUpdates": {
-          "description": "Driver updates through Windows Update. `false` sets a policy that\nleaves them out. Machine-wide: needs admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "ipv6": {
-          "description": "IPv6 on every network adapter. Machine-wide: needs admin. Takes\neffect after a restart.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Ipv6"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
         "multiplaneOverlay": {
           "description": "Multiplane overlay in the display driver. Turning it off can fix\nflicker and stutter with some graphics cards. Machine-wide: needs\nadmin. Takes effect after a restart.",
           "anyOf": [
@@ -4464,13 +4450,6 @@
         },
         "numLockOnStartup": {
           "description": "Num Lock on at startup, on the sign-in screen (needs admin) and for\nthis user.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "restartForUpdatesWhileSignedIn": {
-          "description": "Restarting automatically to finish updates while someone is signed\nin. `false` sets a policy that waits for you to restart.\nMachine-wide: needs admin.",
           "type": [
             "boolean",
             "null"
@@ -4527,13 +4506,6 @@
         },
         "useNewOutlook": {
           "description": "The new Outlook instead of classic Outlook (Microsoft 365). `false`\nalso hides the \"Try the new Outlook\" toggle and turns off automatic\nmigration with a policy, which needs admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "warnOnRdpFiles": {
-          "description": "The warning about the connections a Remote Desktop (.rdp) file asks\nfor, added in 2025. `false` goes back to the earlier, shorter\nwarning. Needs admin.",
           "type": [
             "boolean",
             "null"
@@ -4724,8 +4696,36 @@
     "WindowsUpdate": {
       "type": "object",
       "properties": {
+        "enableAutomaticUpdates": {
+          "description": "Windows Update checking for, downloading and installing updates on\nits own. `false` sets a policy that leaves updating to you: Check for\nupdates in Settings still works. Windows Home may ignore it.\nMachine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableDeliveryOptimization": {
+          "description": "Delivery Optimization (Advanced options): sharing Windows and Store\nupdates with other PCs. `false` sets a policy that downloads updates\nfrom Microsoft only. Machine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "getLatestUpdatesAsap": {
           "description": "\"Get the latest updates as soon as they're available\": new features\nand non-security updates before they reach everyone. Machine-wide\n(HKLM): needs vindu to run as administrator.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "includeDriversInUpdates": {
+          "description": "Driver updates through Windows Update. `false` sets a policy that\nleaves them out. Machine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "restartForUpdatesWhileSignedIn": {
+          "description": "Restarting automatically to finish updates while someone is signed\nin. `false` sets a policy that waits for you to restart.\nMachine-wide: needs admin.",
           "type": [
             "boolean",
             "null"

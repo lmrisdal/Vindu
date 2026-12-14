@@ -45,6 +45,9 @@ use crate::resource::{Context, Effect, Resource, Status};
 /// The resources an area adds to.
 pub type Resources = Vec<Box<dyn Resource>>;
 
+/// For changes that need Windows to restart.
+pub const RESTART: Effect = Effect::Note("Some changes take effect after Windows restarts.");
+
 /// Windows settings, grouped by the part of Windows they belong to.
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -63,7 +66,8 @@ pub struct Settings {
     pub mouse: Option<mouse::Mouse>,
     /// Multitasking: snap windows, Alt+Tab, title bar shake.
     pub multitasking: Option<multitasking::Multitasking>,
-    /// Network & internet: proxy, sharing, adapters (DNS, metered), networks.
+    /// Network & internet: proxy, sharing, adapters (DNS, metered), networks,
+    /// IPv6, Remote Desktop files.
     pub network: Option<network::Network>,
     /// Notifications and Do not disturb.
     pub notifications: Option<notifications::Notifications>,
@@ -85,7 +89,8 @@ pub struct Settings {
     pub system: Option<system::System>,
     /// Taskbar.
     pub taskbar: Option<taskbar::Taskbar>,
-    /// Windows Update: advanced options.
+    /// Windows Update: automatic updates, restarts, drivers, early updates,
+    /// Delivery Optimization.
     pub windows_update: Option<windows_update::WindowsUpdate>,
     /// The `settings` section as written, so each option can be shown in
     /// the plan by its own name and value.
@@ -700,6 +705,23 @@ fn push(
 }
 
 /// `1` for true, `0` for false.
+/// Adds a policy that is set to `value` when `on` is false, and not set
+/// (the Windows default) when it is true.
+pub fn policy(
+    out: &mut Resources,
+    on: bool,
+    key: &str,
+    name: &str,
+    value: u32,
+    effects: &[Effect],
+) -> Result<()> {
+    if on {
+        absent(out, key, name, effects)
+    } else {
+        dword(out, key, name, value, effects)
+    }
+}
+
 pub fn flag(on: bool) -> u32 {
     u32::from(on)
 }

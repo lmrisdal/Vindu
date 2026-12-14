@@ -293,6 +293,9 @@ settings:
         profile: private # public or private; needs admin
       Coffee Shop:
         profile: public
+    ipv6: enabled # enabled, preferIpv4 or disabled; needs admin and a restart; default: enabled
+    enableIpv6Tunnels: true # Teredo, 6to4 and ISATAP; needs admin and a restart; default: true
+    warnOnRdpFiles: true # the 2025 warning when opening .rdp files; needs admin; default: true
   notifications:
     enable: true # default: true
     showOnLockScreen: true # default: true
@@ -376,6 +379,10 @@ settings:
     digitGroupingSymbol: " " # thousands separator, 1-3 characters; default: from your region format
   windowsUpdate:
     getLatestUpdatesAsap: false # HKLM, needs admin; default: false
+    enableAutomaticUpdates: true # false: update only from Check for updates in Settings; needs admin; default: true
+    restartForUpdatesWhileSignedIn: true # needs admin; default: true
+    includeDriversInUpdates: true # needs admin; default: true
+    enableDeliveryOptimization: true # share updates with other PCs; needs admin; default: true
 
 # Changes without a page in Settings: policies, boot and hardware behavior.
 # Most are machine-wide (HKLM) and need admin. Values shown are the defaults.
@@ -406,15 +413,6 @@ tweaks:
   hardwareClockUtc: false # for dual booting Linux; default: false
   enableSvchostSplitting: true # false saves some memory; default: true
   multiplaneOverlay: enabled # enabled, disabled or fullyDisabled; default: enabled
-  # Network
-  ipv6: enabled # enabled, preferIpv4 or disabled; default: enabled
-  enableIpv6Tunnels: true # Teredo, 6to4 and ISATAP; default: true
-  enableDeliveryOptimization: true # share updates with other PCs; default: true
-  warnOnRdpFiles: true # the 2025 warning when opening .rdp files; default: true
-  # Windows Update
-  enableAutomaticUpdates: true # false: update only from Check for updates in Settings; default: true
-  restartForUpdatesWhileSignedIn: true # default: true
-  includeDriversInUpdates: true # default: true
   # AI features
   enableRecall: true # Copilot+ PCs; default: true
   enableClickToDo: true # Copilot+ PCs; default: true

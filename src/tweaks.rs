@@ -19,11 +19,9 @@ use crate::features::Feature;
 use crate::registry::RegistryBits;
 use crate::resource::{Context, Effect, Resource, Status};
 use crate::settings::{
-    Resources, Setting, absent, absent_key, bits, capture_option, dword, flag, option_values,
-    qword, string,
+    RESTART, Resources, Setting, absent, absent_key, capture_option, dword, flag, option_values,
+    policy, qword, string,
 };
-
-const RESTART: Effect = Effect::Note("Some changes take effect after Windows restarts.");
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -113,34 +111,6 @@ pub struct Tweaks {
     /// admin. Takes effect after a restart.
     pub multiplane_overlay: Option<MultiplaneOverlay>,
 
-    /// IPv6 on every network adapter. Machine-wide: needs admin. Takes
-    /// effect after a restart.
-    pub ipv6: Option<Ipv6>,
-    /// IPv6 tunnel adapters (Teredo, 6to4 and ISATAP). Can't be `true` with
-    /// `ipv6: disabled`. Machine-wide: needs admin. Takes effect after a
-    /// restart.
-    pub enable_ipv6_tunnels: Option<bool>,
-    /// Delivery Optimization: sharing Windows and Store updates with other
-    /// PCs. `false` sets a policy that downloads updates from Microsoft
-    /// only. Machine-wide: needs admin.
-    pub enable_delivery_optimization: Option<bool>,
-    /// The warning about the connections a Remote Desktop (.rdp) file asks
-    /// for, added in 2025. `false` goes back to the earlier, shorter
-    /// warning. Needs admin.
-    pub warn_on_rdp_files: Option<bool>,
-    /// Windows Update checking for, downloading and installing updates on
-    /// its own. `false` sets a policy that leaves updating to you: Check for
-    /// updates in Settings still works. Windows Home may ignore it.
-    /// Machine-wide: needs admin.
-    pub enable_automatic_updates: Option<bool>,
-    /// Restarting automatically to finish updates while someone is signed
-    /// in. `false` sets a policy that waits for you to restart.
-    /// Machine-wide: needs admin.
-    pub restart_for_updates_while_signed_in: Option<bool>,
-    /// Driver updates through Windows Update. `false` sets a policy that
-    /// leaves them out. Machine-wide: needs admin.
-    pub include_drivers_in_updates: Option<bool>,
-
     /// Recall: saving snapshots of the screen, on Copilot+ PCs. `false` sets
     /// policies that turn off snapshots and remove Recall, and unpins it
     /// from the taskbar. Machine-wide: needs admin.
@@ -196,17 +166,6 @@ pub struct Tweaks {
     /// plan by its own name and value.
     #[serde(skip)]
     pub yaml: Value,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub enum Ipv6 {
-    /// IPv6 on, and preferred over IPv4 (the Windows default).
-    Enabled,
-    /// IPv6 on, but IPv4 used first where both work.
-    PreferIpv4,
-    /// IPv6 off, except on the loopback adapter.
-    Disabled,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -325,22 +284,6 @@ fn tweak_resources(t: &Tweaks, out: &mut Resources) -> Result<()> {
     const CLOUD_CONTENT: &str = r"HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent";
     let explorer = [Effect::RestartExplorer];
     let restart = [RESTART];
-
-    // A policy that is set to `value` when the tweak is off, and not set
-    // (the Windows default) when it is on.
-    let policy = |out: &mut Resources,
-                  on: bool,
-                  key: &str,
-                  name: &str,
-                  value: u32,
-                  effects: &[Effect]|
-     -> Result<()> {
-        if on {
-            absent(out, key, name, effects)
-        } else {
-            dword(out, key, name, value, effects)
-        }
-    };
 
     if let Some(on) = t.classic_context_menu {
         // The second key keeps the classic menu on newer builds.
@@ -560,86 +503,6 @@ fn tweak_resources(t: &Tweaks, out: &mut Resources) -> Result<()> {
             "DisableOverlays",
             1,
             &restart,
-        )?;
-    }
-
-    const TCPIP6: &str = r"HKLM\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters";
-    if t.ipv6 == Some(Ipv6::Disabled) && t.enable_ipv6_tunnels == Some(true) {
-        bail!("tweaks.enableIpv6Tunnels can't be true with tweaks.ipv6: disabled");
-    }
-    if let Some(ipv6) = t.ipv6 {
-        // DisabledComponents: 0x20 prefers IPv4, 0xFF turns IPv6 off; bit
-        // 0x01 (tunnels) belongs to enableIpv6Tunnels unless IPv6 is off.
-        let (mask, value) = match ipv6 {
-            Ipv6::Enabled => (0xFE, 0x00),
-            Ipv6::PreferIpv4 => (0xFE, 0x20),
-            Ipv6::Disabled => (0xFF, 0xFF),
-        };
-        bits(out, TCPIP6, "DisabledComponents", mask, value, &restart)?;
-    }
-    if let Some(on) = t.enable_ipv6_tunnels {
-        bits(out, TCPIP6, "DisabledComponents", 0x01, flag(!on), &restart)?;
-    }
-    if let Some(on) = t.enable_delivery_optimization {
-        // Download mode 0: HTTP only, no peers.
-        policy(
-            out,
-            on,
-            r"HKLM\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization",
-            "DODownloadMode",
-            0,
-            &[],
-        )?;
-    }
-    if let Some(on) = t.warn_on_rdp_files {
-        policy(
-            out,
-            on,
-            r"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services\Client",
-            "RedirectionWarningDialogVersion",
-            1,
-            &[],
-        )?;
-        // The one-time explanation shown before the first warning.
-        policy(
-            out,
-            on,
-            r"HKCU\Software\Microsoft\Terminal Server Client",
-            "RdpLaunchConsentAccepted",
-            1,
-            &[],
-        )?;
-    }
-
-    const WINDOWS_UPDATE: &str = r"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate";
-    if let Some(on) = t.enable_automatic_updates {
-        policy(
-            out,
-            on,
-            &format!(r"{WINDOWS_UPDATE}\AU"),
-            "NoAutoUpdate",
-            1,
-            &[],
-        )?;
-    }
-    if let Some(on) = t.restart_for_updates_while_signed_in {
-        policy(
-            out,
-            on,
-            &format!(r"{WINDOWS_UPDATE}\AU"),
-            "NoAutoRebootWithLoggedOnUsers",
-            1,
-            &[],
-        )?;
-    }
-    if let Some(on) = t.include_drivers_in_updates {
-        policy(
-            out,
-            on,
-            WINDOWS_UPDATE,
-            "ExcludeWUDriversInQualityUpdate",
-            1,
-            &[],
         )?;
     }
 
@@ -945,7 +808,7 @@ mod tests {
     #[test]
     fn one_resource_per_tweak() {
         let config = Config::parse(
-            "tweaks:\n  classicContextMenu: true\n  ipv6: preferIpv4\n  enableRecall: false\n",
+            "tweaks:\n  classicContextMenu: true\n  hardwareClockUtc: true\n  enableRecall: false\n",
         )
         .unwrap();
         let mut out = Resources::new();
@@ -955,7 +818,7 @@ mod tests {
             labels,
             [
                 "tweaks.classicContextMenu",
-                "tweaks.ipv6",
+                "tweaks.hardwareClockUtc",
                 "tweaks.enableRecall"
             ]
         );
@@ -964,11 +827,7 @@ mod tests {
     #[test]
     fn rejects_bad_tweaks() {
         assert!(Config::parse("tweaks:\n  classicContextMenus: true\n").is_err());
-        assert!(Config::parse("tweaks:\n  ipv6: off\n").is_err());
-        let config =
-            Config::parse("tweaks:\n  ipv6: disabled\n  enableIpv6Tunnels: true\n").unwrap();
-        let err = resources(&config.tweaks, &mut Resources::new()).unwrap_err();
-        assert!(err.to_string().contains("enableIpv6Tunnels"));
+        assert!(Config::parse("tweaks:\n  multiplaneOverlay: off\n").is_err());
         let config =
             Config::parse("tweaks:\n  enableHibernation: false\n  enableFastStartup: true\n")
                 .unwrap();
@@ -1004,13 +863,6 @@ tweaks:
   hardwareClockUtc: true
   enableSvchostSplitting: false
   multiplaneOverlay: fullyDisabled
-  ipv6: preferIpv4
-  enableIpv6Tunnels: false
-  enableDeliveryOptimization: false
-  warnOnRdpFiles: false
-  enableAutomaticUpdates: false
-  restartForUpdatesWhileSignedIn: false
-  includeDriversInUpdates: false
   enableRecall: false
   enableCopilot: false
   enableClickToDo: false
@@ -1028,7 +880,7 @@ tweaks:
         .unwrap();
         let mut out = Resources::new();
         resources(&config.tweaks, &mut out).unwrap();
-        assert_eq!(out.len(), 42);
+        assert_eq!(out.len(), 35);
         assert!(out.iter().any(|r| r.needs_admin()));
     }
 

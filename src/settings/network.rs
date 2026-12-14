@@ -12,7 +12,7 @@ use anyhow::{Result, bail};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::Resources;
+use super::{RESTART, Resources, bits, flag, policy};
 use adapter::{DnsServers, Metered};
 use profiles::{Category, NetworkProfile};
 use proxy::{BypassLocal, Flag, ProxyExceptions, ProxyFlag, ProxyText, Text};
@@ -33,6 +33,28 @@ pub struct Network {
     /// Settings for networks Windows remembers, keyed by the name it shows
     /// for them: the Wi-Fi name, or e.g. `Network 2` for a wired network.
     pub networks: Option<BTreeMap<String, NetworkOptions>>,
+    /// IPv6 on every network adapter. Machine-wide: needs admin. Takes
+    /// effect after a restart.
+    pub ipv6: Option<Ipv6>,
+    /// IPv6 tunnel adapters (Teredo, 6to4 and ISATAP). Can't be `true` with
+    /// `ipv6: disabled`. Machine-wide: needs admin. Takes effect after a
+    /// restart.
+    pub enable_ipv6_tunnels: Option<bool>,
+    /// The warning about the connections a Remote Desktop (.rdp) file asks
+    /// for, added in 2025. `false` goes back to the earlier, shorter
+    /// warning. Needs admin.
+    pub warn_on_rdp_files: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum Ipv6 {
+    /// IPv6 on, and preferred over IPv4 (the Windows default).
+    Enabled,
+    /// IPv6 on, but IPv4 used first where both work.
+    PreferIpv4,
+    /// IPv6 off, except on the loopback adapter.
+    Disabled,
 }
 
 /// Settings > Network & internet > Proxy.
@@ -126,6 +148,7 @@ pub fn resources(network: &Network, out: &mut Resources) -> Result<()> {
     if let Some(proxy) = &network.proxy {
         proxy_resources(proxy, out)?;
     }
+    ip_resources(network, out)?;
     let sharing = network.sharing.as_ref();
     for (options, profile) in [
         (sharing.and_then(|s| s.private.as_ref()), Profile::Private),
@@ -178,6 +201,50 @@ pub fn resources(network: &Network, out: &mut Resources) -> Result<()> {
             adapter: adapter.clone(),
             servers,
         }));
+    }
+    Ok(())
+}
+
+/// IPv6 and Remote Desktop files.
+fn ip_resources(network: &Network, out: &mut Resources) -> Result<()> {
+    const TCPIP6: &str = r"HKLM\SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters";
+    let restart = [RESTART];
+    if network.ipv6 == Some(Ipv6::Disabled) && network.enable_ipv6_tunnels == Some(true) {
+        bail!(
+            "settings.network.enableIpv6Tunnels can't be true with settings.network.ipv6: disabled"
+        );
+    }
+    if let Some(ipv6) = network.ipv6 {
+        // DisabledComponents: 0x20 prefers IPv4, 0xFF turns IPv6 off; bit
+        // 0x01 (tunnels) belongs to enableIpv6Tunnels unless IPv6 is off.
+        let (mask, value) = match ipv6 {
+            Ipv6::Enabled => (0xFE, 0x00),
+            Ipv6::PreferIpv4 => (0xFE, 0x20),
+            Ipv6::Disabled => (0xFF, 0xFF),
+        };
+        bits(out, TCPIP6, "DisabledComponents", mask, value, &restart)?;
+    }
+    if let Some(on) = network.enable_ipv6_tunnels {
+        bits(out, TCPIP6, "DisabledComponents", 0x01, flag(!on), &restart)?;
+    }
+    if let Some(on) = network.warn_on_rdp_files {
+        policy(
+            out,
+            on,
+            r"HKLM\SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services\Client",
+            "RedirectionWarningDialogVersion",
+            1,
+            &[],
+        )?;
+        // The one-time explanation shown before the first warning.
+        policy(
+            out,
+            on,
+            r"HKCU\Software\Microsoft\Terminal Server Client",
+            "RdpLaunchConsentAccepted",
+            1,
+            &[],
+        )?;
     }
     Ok(())
 }
@@ -301,6 +368,22 @@ mod tests {
         assert_eq!(out.len(), 2);
         assert!(parse("    networks: { Home: { profile: domain } }\n").is_err());
         assert!(parse("    networks: { Home: { colour: red } }\n").is_err());
+    }
+
+    #[test]
+    fn parses_ip_options() {
+        let n = parse(
+            "    ipv6: preferIpv4\n    enableIpv6Tunnels: false\n    warnOnRdpFiles: false\n",
+        )
+        .unwrap();
+        assert_eq!(n.ipv6, Some(Ipv6::PreferIpv4));
+        let mut out = Resources::new();
+        resources(&n, &mut out).unwrap();
+        assert_eq!(out.len(), 4);
+        assert!(parse("    ipv6: off\n").is_err());
+        let n = parse("    ipv6: disabled\n    enableIpv6Tunnels: true\n").unwrap();
+        let err = resources(&n, &mut Resources::new()).unwrap_err();
+        assert!(err.to_string().contains("enableIpv6Tunnels"));
     }
 
     #[test]

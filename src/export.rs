@@ -371,12 +371,20 @@ mod tests {
             defaults["settings"]["mouse"]["pointerSpeed"],
             Value::from(10)
         );
-        assert_eq!(defaults["tweaks"]["ipv6"], Value::from("enabled"));
+        assert_eq!(
+            defaults["settings"]["network"]["ipv6"],
+            Value::from("enabled")
+        );
     }
 
     #[test]
     fn rejects_unknown_sections() {
-        for section in ["service", "tweaks.ipv6", "wsl.distros", "packages.npm"] {
+        for section in [
+            "service",
+            "tweaks.hardwareClockUtc",
+            "wsl.distros",
+            "packages.npm",
+        ] {
             assert!(export(Some(section), false).is_err(), "{section}");
         }
         assert!(export(Some("settings.nope"), false).is_err());
