@@ -46,6 +46,13 @@ pub struct Taskbar {
     pub show_desktop_from_corner: Option<bool>,
     /// Show recent searches when you hover over the search icon.
     pub show_recent_searches_on_hover: Option<bool>,
+    /// Widgets (news and interests). `false` sets a policy that turns them
+    /// off and removes the taskbar button. Machine-wide: needs admin.
+    pub enable_widgets: Option<bool>,
+    /// Clicking the button of an app with several windows switches to its
+    /// last active window, instead of showing thumbnails; clicking again
+    /// cycles through them.
+    pub click_opens_last_window: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -97,6 +104,25 @@ pub enum ShowAppsOn {
 }
 
 pub fn resources(taskbar: &Taskbar, out: &mut Resources) -> Result<()> {
+    if let Some(on) = taskbar.enable_widgets {
+        // Windows blocks writing this one to the registry directly.
+        out.push(Box::new(crate::group_policy::MachinePolicy::new(
+            r"HKLM\SOFTWARE\Policies\Microsoft\Dsh",
+            "AllowNewsAndInterests",
+            (!on).then_some(0),
+            &[Effect::RestartExplorer],
+        )?));
+    }
+    if let Some(on) = taskbar.click_opens_last_window {
+        dword(
+            out,
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+            "LastActiveClick",
+            flag(on),
+            &[Effect::RestartExplorer],
+        )?;
+    }
+
     const ADVANCED: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
     const SEARCH: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Search";
     const DEVELOPER: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings";

@@ -257,7 +257,7 @@ const tweaksBody = [
 ];
 write(
   new URL("tweaks.mdx", out),
-  page({ title: "Tweaks", description: "The tweaks section: policies, boot and hardware behavior, classic menus.", body: tweaksBody.join("\n\n") }),
+  page({ title: "Tweaks", description: "The tweaks section: sign-in, boot, hardware and app behavior.", body: tweaksBody.join("\n\n") }),
 );
 
 // WSL.

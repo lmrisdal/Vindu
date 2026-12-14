@@ -1,102 +1,38 @@
-//! `tweaks.<name>`: changes without a page in Settings, mostly policies and
-//! boot or hardware behavior. Each tweak is one option, shown in the plan by
+//! `tweaks.<name>`: changes that fit no settings area: sign-in, boot,
+//! hardware and app behavior. Each tweak is one option, shown in the plan by
 //! its own name like a setting.
 //!
 //! For tweaks made of policies, the Windows default is the policy not being
 //! set, so turning such a tweak back to the default deletes the values
 //! instead of writing the opposite ones.
 
-use std::process::Command;
 use std::sync::OnceLock;
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Result, bail};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_norway::{Mapping, Value};
 use windows_sys::Win32::System::SystemInformation::GetPhysicallyInstalledSystemMemory;
 
-use crate::features::Feature;
-use crate::registry::RegistryBits;
-use crate::resource::{Context, Effect, Resource, Status};
+use crate::resource::{Context, Effect};
 use crate::settings::{
     RESTART, Resources, Setting, absent, absent_key, capture_option, dword, flag, option_values,
-    policy, qword, string,
+    policy, qword,
 };
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Tweaks {
-    /// The Windows 10 style right-click menu in Explorer, with every entry
-    /// shown instead of behind "Show more options". Takes effect after
-    /// Explorer restarts, which `apply` offers to do.
-    pub classic_context_menu: Option<bool>,
-    /// The Start menu layout from before the 2025 redesign, through a
-    /// Windows feature override. A later Windows update may ignore it.
-    /// Machine-wide: needs admin. Takes effect after a restart.
-    pub classic_start_menu: Option<bool>,
-    /// The "Recommended" section in Start. Hiding it uses a policy Windows
-    /// only honors in education environments, so it also marks the PC as
-    /// one, which turns off Windows Spotlight on the lock screen.
-    /// Machine-wide: needs admin.
-    pub show_start_recommended_section: Option<bool>,
-    /// The Home page in the Settings app. Edits the user's Settings page
-    /// visibility policy, keeping any other pages listed there. Needs admin.
-    pub show_settings_home: Option<bool>,
-    /// The notification center and calendar flyout from the taskbar clock.
-    /// `false` sets a policy that removes them. Needs admin.
-    pub enable_notification_center: Option<bool>,
-    /// The All apps list in Start. `false` sets a user policy that removes
-    /// it. Needs admin.
-    pub show_start_all_apps: Option<bool>,
-    /// Microsoft 365 and account offers on the Home page of Settings.
-    /// `false` sets a policy that hides them. Machine-wide: needs admin.
-    pub show_microsoft365_ads_in_settings: Option<bool>,
-    /// Widgets (news and interests). `false` sets a policy that turns them
-    /// off and removes the taskbar button. Machine-wide: needs admin.
-    pub enable_widgets: Option<bool>,
-    /// Clicking a taskbar button of an app with several windows switches to
-    /// its last active window, instead of showing thumbnails; clicking
-    /// again cycles through them.
-    pub taskbar_click_opens_last_window: Option<bool>,
-    /// Windows Spotlight as a desktop background choice. `false` sets a user
-    /// policy that removes it. Needs admin.
-    pub enable_desktop_spotlight: Option<bool>,
-
-    /// The lock screen before the sign-in screen. `false` sets a policy that
-    /// Windows honors on the Enterprise and Education editions.
-    /// Machine-wide: needs admin.
-    pub enable_lock_screen: Option<bool>,
-    /// The blurred (acrylic) background of the sign-in screen. Machine-wide:
-    /// needs admin.
-    pub blur_logon_background: Option<bool>,
     /// Detailed status messages while signing in and out ("Applying user
     /// settings", ...). Machine-wide: needs admin.
     pub show_detailed_logon_status: Option<bool>,
     /// The delay before startup apps run after signing in. `false` starts
     /// them right away.
     pub delay_startup_apps: Option<bool>,
-    /// Num Lock on at startup, on the sign-in screen (needs admin) and for
-    /// this user.
-    pub num_lock_on_startup: Option<bool>,
     /// The stop code parameters on the blue screen, instead of a sad face
     /// and a QR code. Machine-wide: needs admin.
     pub show_bsod_details: Option<bool>,
 
-    /// Hibernation, and with it the hibernation file and Fast startup. Set
-    /// with `powercfg /hibernate`. Needs admin.
-    pub enable_hibernation: Option<bool>,
-    /// Fast startup: shutting down hibernates the system part of Windows,
-    /// so the next start is faster. Turning it off makes every shutdown a
-    /// full one, which dual booting needs. Can't be `true` with
-    /// `enableHibernation: false`. Machine-wide: needs admin.
-    pub enable_fast_startup: Option<bool>,
-    /// Modern Standby (S0 low power idle). `false` makes Windows use S3
-    /// sleep instead, on PCs whose firmware supports it. Machine-wide:
-    /// needs admin. Takes effect after a restart.
-    pub enable_modern_standby: Option<bool>,
-    /// Network connectivity in Modern Standby, on battery and plugged in.
-    /// Set as a power policy. Machine-wide: needs admin.
-    pub enable_network_in_standby: Option<bool>,
     /// The hardware clock in UTC instead of local time, as Linux expects
     /// when dual booting. Machine-wide: needs admin. Takes effect after a
     /// restart.
@@ -111,32 +47,6 @@ pub struct Tweaks {
     /// admin. Takes effect after a restart.
     pub multiplane_overlay: Option<MultiplaneOverlay>,
 
-    /// Recall: saving snapshots of the screen, on Copilot+ PCs. `false` sets
-    /// policies that turn off snapshots and remove Recall, and unpins it
-    /// from the taskbar. Machine-wide: needs admin.
-    pub enable_recall: Option<bool>,
-    /// Copilot in Windows. `false` sets policies that turn off the older
-    /// built-in Copilot, and hides "Ask Copilot" from Explorer's
-    /// right-click menu. The Copilot app itself is a package: remove it in
-    /// `packages`. Needs admin.
-    pub enable_copilot: Option<bool>,
-    /// Click to Do: actions on what's on screen, on Copilot+ PCs.
-    /// Machine-wide: needs admin.
-    pub enable_click_to_do: Option<bool>,
-    /// AI features in Notepad (Rewrite, Summarize). Machine-wide: needs
-    /// admin.
-    pub enable_notepad_ai: Option<bool>,
-    /// AI features in Paint (Cocreator, Generative fill, Generative erase,
-    /// Image creator, Remove background). Machine-wide: needs admin.
-    pub enable_paint_ai: Option<bool>,
-
-    /// Hyper-V, with its management tools (Windows features). Not on the
-    /// Home edition. Needs admin. Takes effect after a restart.
-    pub enable_hyper_v: Option<bool>,
-    /// Windows Sandbox: a throwaway desktop in a window (Windows features).
-    /// Not on the Home edition. Needs admin. Takes effect after a restart.
-    pub enable_sandbox: Option<bool>,
-
     /// Windows consumer features: apps and links Windows installs or pins
     /// for you, such as suggested Store apps, and app suggestions in Start.
     /// `false` turns them off for this user on every edition, and also sets
@@ -148,11 +58,6 @@ pub struct Tweaks {
     /// running the installers some devices come with, such as Razer
     /// Synapse. Machine-wide: needs admin.
     pub download_device_apps: Option<bool>,
-    /// Device encryption turning on by itself, which happens on some PCs
-    /// when you sign in with a Microsoft account. `false` prevents it; it
-    /// doesn't decrypt a drive that is already encrypted. Machine-wide:
-    /// needs admin.
-    pub automatic_device_encryption: Option<bool>,
     /// Running programs the PC firmware provides through the Windows
     /// Platform Binary Table, such as vendor update tools. Machine-wide:
     /// needs admin. Takes effect after a restart.
@@ -277,134 +182,10 @@ fn option_resources(option: &str, value: &Value) -> Result<Resources> {
 }
 
 fn tweak_resources(t: &Tweaks, out: &mut Resources) -> Result<()> {
-    const EXPLORER_POLICY: &str = r"HKLM\SOFTWARE\Policies\Microsoft\Windows\Explorer";
-    const SYSTEM_POLICY: &str = r"HKLM\SOFTWARE\Policies\Microsoft\Windows\System";
-    const WINDOWS_AI: &str = r"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI";
     const CONTROL: &str = r"HKLM\SYSTEM\CurrentControlSet\Control";
     const CLOUD_CONTENT: &str = r"HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent";
-    let explorer = [Effect::RestartExplorer];
     let restart = [RESTART];
 
-    if let Some(on) = t.classic_context_menu {
-        // The second key keeps the classic menu on newer builds.
-        for clsid in [
-            "{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}",
-            "{51668040-5e31-4023-bbe3-149163bd80f1}",
-        ] {
-            let key = format!(r"HKCU\Software\Classes\CLSID\{clsid}");
-            if on {
-                string(out, &format!(r"{key}\InprocServer32"), "", "", &explorer)?;
-            } else {
-                absent_key(out, &key, &explorer)?;
-            }
-        }
-    }
-    if let Some(on) = t.classic_start_menu {
-        // The Start menu redesign's feature flag, turned off.
-        let state = on.then_some(DISABLED);
-        feature_override(out, 47205210, state, &restart)?;
-    }
-    if let Some(on) = t.show_start_recommended_section {
-        for (key, name) in [
-            (
-                r"HKLM\SOFTWARE\Microsoft\PolicyManager\current\device\Start",
-                "HideRecommendedSection",
-            ),
-            (
-                r"HKLM\SOFTWARE\Microsoft\PolicyManager\current\device\Education",
-                "IsEducationEnvironment",
-            ),
-            (EXPLORER_POLICY, "HideRecommendedSection"),
-        ] {
-            policy(out, on, key, name, 1, &explorer)?;
-        }
-    }
-    if let Some(on) = t.show_settings_home {
-        out.push(Box::new(PageVisibility {
-            page: "home",
-            shown: on,
-        }));
-    }
-    if let Some(on) = t.enable_notification_center {
-        policy(
-            out,
-            on,
-            r"HKCU\Software\Policies\Microsoft\Windows\Explorer",
-            "DisableNotificationCenter",
-            1,
-            &explorer,
-        )?;
-    }
-
-    if let Some(on) = t.show_start_all_apps {
-        policy(
-            out,
-            on,
-            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer",
-            "NoStartMenuMorePrograms",
-            1,
-            &explorer,
-        )?;
-    }
-    if let Some(on) = t.show_microsoft365_ads_in_settings {
-        policy(
-            out,
-            on,
-            CLOUD_CONTENT,
-            "DisableConsumerAccountStateContent",
-            1,
-            &[],
-        )?;
-    }
-    if let Some(on) = t.enable_widgets {
-        // Windows blocks writing this one to the registry directly.
-        out.push(Box::new(crate::group_policy::MachinePolicy::new(
-            r"HKLM\SOFTWARE\Policies\Microsoft\Dsh",
-            "AllowNewsAndInterests",
-            (!on).then_some(0),
-            &explorer,
-        )?));
-    }
-    if let Some(on) = t.taskbar_click_opens_last_window {
-        dword(
-            out,
-            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
-            "LastActiveClick",
-            flag(on),
-            &explorer,
-        )?;
-    }
-    if let Some(on) = t.enable_desktop_spotlight {
-        policy(
-            out,
-            on,
-            r"HKCU\Software\Policies\Microsoft\Windows\CloudContent",
-            "DisableSpotlightCollectionOnDesktop",
-            1,
-            &[],
-        )?;
-    }
-
-    if let Some(on) = t.enable_lock_screen {
-        policy(
-            out,
-            on,
-            r"HKLM\SOFTWARE\Policies\Microsoft\Windows\Personalization",
-            "NoLockScreen",
-            1,
-            &[],
-        )?;
-    }
-    if let Some(on) = t.blur_logon_background {
-        policy(
-            out,
-            on,
-            SYSTEM_POLICY,
-            "DisableAcrylicBackgroundOnLogon",
-            1,
-            &[],
-        )?;
-    }
     if let Some(on) = t.show_detailed_logon_status {
         dword(
             out,
@@ -419,55 +200,12 @@ fn tweak_resources(t: &Tweaks, out: &mut Resources) -> Result<()> {
         policy(out, on, key, "Startupdelayinmsec", 0, &[])?;
         policy(out, on, key, "WaitForIdleState", 0, &[])?;
     }
-    if let Some(on) = t.num_lock_on_startup {
-        // A number stored as text; bit 1 is Num Lock. Windows ships with
-        // 2147483648 (a high flag bit) on the sign-in screen, so only that
-        // bit is compared and set.
-        for key in [
-            r"HKU\.DEFAULT\Control Panel\Keyboard",
-            r"HKCU\Control Panel\Keyboard",
-        ] {
-            let bits = RegistryBits::text(key, "InitialKeyboardIndicators", 2, 2 * flag(on))?;
-            out.push(Box::new(bits));
-        }
-    }
     if let Some(on) = t.show_bsod_details {
         let key = format!(r"{CONTROL}\CrashControl");
         dword(out, &key, "DisplayParameters", flag(on), &[])?;
         dword(out, &key, "DisableEmoticon", flag(on), &[])?;
     }
 
-    if let Some(on) = t.enable_hibernation {
-        out.push(Box::new(Hibernation { on }));
-    }
-    if t.enable_hibernation == Some(false) && t.enable_fast_startup == Some(true) {
-        bail!("tweaks.enableFastStartup can't be true with tweaks.enableHibernation: false");
-    }
-    if let Some(on) = t.enable_fast_startup {
-        dword(
-            out,
-            &format!(r"{CONTROL}\Session Manager\Power"),
-            "HiberbootEnabled",
-            flag(on),
-            &[],
-        )?;
-    }
-    if let Some(on) = t.enable_modern_standby {
-        policy(
-            out,
-            on,
-            &format!(r"{CONTROL}\Power"),
-            "PlatformAoAcOverride",
-            0,
-            &restart,
-        )?;
-    }
-    if let Some(on) = t.enable_network_in_standby {
-        // "Allow network connectivity during connected-standby".
-        let key = r"HKLM\SOFTWARE\Policies\Microsoft\Power\PowerSettings\f15576e8-98b7-4186-b944-eafa664402d9";
-        dword(out, key, "ACSettingIndex", flag(on), &[])?;
-        dword(out, key, "DCSettingIndex", flag(on), &[])?;
-    }
     if let Some(on) = t.hardware_clock_utc {
         let key = format!(r"{CONTROL}\TimeZoneInformation");
         if on {
@@ -506,69 +244,6 @@ fn tweak_resources(t: &Tweaks, out: &mut Resources) -> Result<()> {
         )?;
     }
 
-    if let Some(on) = t.enable_recall {
-        policy(out, on, WINDOWS_AI, "DisableAIDataAnalysis", 1, &[])?;
-        policy(out, on, WINDOWS_AI, "AllowRecallEnablement", 0, &restart)?;
-        policy(out, on, WINDOWS_AI, "TurnOffSavingSnapshots", 1, &[])?;
-        policy(
-            out,
-            on,
-            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
-            "RecallPin",
-            0,
-            &explorer,
-        )?;
-    }
-    if let Some(on) = t.enable_copilot {
-        for key in [
-            r"HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot",
-            r"HKCU\Software\Policies\Microsoft\Windows\WindowsCopilot",
-        ] {
-            policy(out, on, key, "TurnOffWindowsCopilot", 1, &[])?;
-        }
-        // The "Ask Copilot" shell extension, blocked by listing its CLSID.
-        let blocked = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Shell Extensions\Blocked";
-        let clsid = "{CB3B0003-8088-4EDE-8769-8B354AB2FF8C}";
-        if on {
-            absent(out, blocked, clsid, &explorer)?;
-        } else {
-            string(out, blocked, clsid, "", &explorer)?;
-        }
-    }
-    if let Some(on) = t.enable_click_to_do {
-        policy(out, on, WINDOWS_AI, "DisableClickToDo", 1, &[])?;
-    }
-    if let Some(on) = t.enable_notepad_ai {
-        policy(
-            out,
-            on,
-            r"HKLM\SOFTWARE\Policies\WindowsNotepad",
-            "DisableAIFeatures",
-            1,
-            &[],
-        )?;
-    }
-    if let Some(on) = t.enable_paint_ai {
-        let key = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Paint";
-        for name in [
-            "DisableCocreator",
-            "DisableGenerativeFill",
-            "DisableGenerativeErase",
-            "DisableImageCreator",
-            "DisableRemoveBackground",
-        ] {
-            policy(out, on, key, name, 1, &[])?;
-        }
-    }
-
-    for (on, name) in [
-        (t.enable_hyper_v, "Microsoft-Hyper-V-All"),
-        (t.enable_sandbox, "Containers-DisposableClientVM"),
-    ] {
-        if let Some(on) = on {
-            out.push(Box::new(Feature { name, on }));
-        }
-    }
     if let Some(on) = t.enable_consumer_features {
         policy(
             out,
@@ -604,16 +279,6 @@ fn tweak_resources(t: &Tweaks, out: &mut Resources) -> Result<()> {
             r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Device Installer",
             "DisableCoInstallers",
             flag(!on),
-            &[],
-        )?;
-    }
-    if let Some(on) = t.automatic_device_encryption {
-        policy(
-            out,
-            on,
-            &format!(r"{CONTROL}\BitLocker"),
-            "PreventDeviceEncryption",
-            1,
             &[],
         )?;
     }
@@ -669,131 +334,6 @@ fn installed_memory_kb() -> Result<u32> {
     Ok(u32::try_from(kb).unwrap_or(u32::MAX))
 }
 
-/// Hibernation, read from the registry and set with `powercfg`, which also
-/// creates or deletes the hibernation file.
-struct Hibernation {
-    on: bool,
-}
-
-impl Resource for Hibernation {
-    fn label(&self) -> String {
-        "hibernation".to_string()
-    }
-
-    fn check(&self, _ctx: &mut Context) -> Result<Status> {
-        let key = windows_registry::LOCAL_MACHINE
-            .open(r"SYSTEM\CurrentControlSet\Control\Power")
-            .context("could not read the power settings")?;
-        let current = key
-            .get_u32("HibernateEnabled")
-            .or_else(|_| key.get_u32("HibernateEnabledDefault"))
-            .ok()
-            .map(|v| v != 0);
-        Ok(if current == Some(self.on) {
-            Status::Ok
-        } else {
-            Status::Change {
-                from: current.map(|c| c.to_string()),
-                to: self.on.to_string(),
-            }
-        })
-    }
-
-    fn apply(&self, _ctx: &mut Context) -> Result<()> {
-        let output = Command::new("powercfg.exe")
-            .args(["/hibernate", if self.on { "on" } else { "off" }])
-            .output()
-            .context("could not run powercfg")?;
-        if !output.status.success() {
-            let text = String::from_utf8_lossy(&output.stdout);
-            bail!("powercfg failed ({}): {}", output.status, text.trim());
-        }
-        Ok(())
-    }
-
-    fn needs_admin(&self) -> bool {
-        true
-    }
-}
-
-/// One page in the user's Settings page visibility policy
-/// (`hide:a;b` or `showonly:a;b`), leaving other pages alone.
-struct PageVisibility {
-    page: &'static str,
-    shown: bool,
-}
-
-const VISIBILITY_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
-const VISIBILITY: &str = "SettingsPageVisibility";
-
-impl PageVisibility {
-    fn read() -> Option<String> {
-        let key = windows_registry::CURRENT_USER.open(VISIBILITY_KEY).ok()?;
-        key.get_string(VISIBILITY).ok().filter(|v| !v.is_empty())
-    }
-
-    /// The value with this page shown or hidden, or `None` for no value.
-    fn updated(&self, current: Option<&str>) -> Result<Option<String>> {
-        let current = current.unwrap_or("");
-        let (mode, list) = current.split_once(':').unwrap_or(("hide", ""));
-        let mut pages: Vec<&str> = list.split(';').filter(|p| !p.is_empty()).collect();
-        let listed = pages.iter().any(|p| p.eq_ignore_ascii_case(self.page));
-        let want_listed = match mode.to_ascii_lowercase().as_str() {
-            "hide" => !self.shown,
-            "showonly" => self.shown,
-            _ => bail!("unknown {VISIBILITY} value \"{current}\""),
-        };
-        if want_listed && !listed {
-            pages.push(self.page);
-        } else if !want_listed {
-            pages.retain(|p| !p.eq_ignore_ascii_case(self.page));
-        }
-        if pages.is_empty() {
-            if mode.eq_ignore_ascii_case("showonly") {
-                bail!("{VISIBILITY} would show no pages at all");
-            }
-            return Ok(None);
-        }
-        Ok(Some(format!("{mode}:{}", pages.join(";"))))
-    }
-}
-
-impl Resource for PageVisibility {
-    fn label(&self) -> String {
-        format!("registry HKCU\\{VISIBILITY_KEY}\\{VISIBILITY}")
-    }
-
-    fn check(&self, _ctx: &mut Context) -> Result<Status> {
-        let current = Self::read();
-        let wanted = self.updated(current.as_deref())?;
-        let show = |v: Option<String>| v.map_or("(not set)".to_string(), |v| format!("\"{v}\""));
-        Ok(if wanted == current {
-            Status::Ok
-        } else {
-            Status::Change {
-                from: current.map(|c| format!("\"{c}\"")),
-                to: show(wanted),
-            }
-        })
-    }
-
-    fn apply(&self, _ctx: &mut Context) -> Result<()> {
-        let key = windows_registry::CURRENT_USER
-            .create(VISIBILITY_KEY)
-            .context("could not open the Explorer policies key")?;
-        match self.updated(Self::read().as_deref())? {
-            Some(value) => key.set_string(VISIBILITY, value)?,
-            None => key.remove_value(VISIBILITY)?,
-        }
-        Ok(())
-    }
-
-    fn needs_admin(&self) -> bool {
-        // Users can only read their own policy keys.
-        true
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -808,7 +348,7 @@ mod tests {
     #[test]
     fn one_resource_per_tweak() {
         let config = Config::parse(
-            "tweaks:\n  classicContextMenu: true\n  hardwareClockUtc: true\n  enableRecall: false\n",
+            "tweaks:\n  showBsodDetails: true\n  hardwareClockUtc: true\n  useNewOutlook: false\n",
         )
         .unwrap();
         let mut out = Resources::new();
@@ -817,22 +357,19 @@ mod tests {
         assert_eq!(
             labels,
             [
-                "tweaks.classicContextMenu",
+                "tweaks.showBsodDetails",
                 "tweaks.hardwareClockUtc",
-                "tweaks.enableRecall"
+                "tweaks.useNewOutlook"
             ]
         );
     }
 
     #[test]
     fn rejects_bad_tweaks() {
-        assert!(Config::parse("tweaks:\n  classicContextMenus: true\n").is_err());
+        assert!(Config::parse("tweaks:\n  showBsodDetail: true\n").is_err());
         assert!(Config::parse("tweaks:\n  multiplaneOverlay: off\n").is_err());
-        let config =
-            Config::parse("tweaks:\n  enableHibernation: false\n  enableFastStartup: true\n")
-                .unwrap();
-        let err = resources(&config.tweaks, &mut Resources::new()).unwrap_err();
-        assert!(err.to_string().contains("enableFastStartup"));
+        // Moved to settings.
+        assert!(Config::parse("tweaks:\n  classicContextMenu: true\n").is_err());
     }
 
     #[test]
@@ -840,39 +377,14 @@ mod tests {
         let config = Config::parse(
             "
 tweaks:
-  classicContextMenu: false
-  classicStartMenu: true
-  showStartRecommendedSection: false
-  showSettingsHome: false
-  enableNotificationCenter: false
-  showStartAllApps: false
-  showMicrosoft365AdsInSettings: false
-  enableWidgets: false
-  taskbarClickOpensLastWindow: true
-  enableDesktopSpotlight: false
-  enableLockScreen: false
-  blurLogonBackground: false
   showDetailedLogonStatus: true
   delayStartupApps: false
-  numLockOnStartup: true
   showBsodDetails: true
-  enableHibernation: false
-  enableFastStartup: false
-  enableModernStandby: false
-  enableNetworkInStandby: true
   hardwareClockUtc: true
   enableSvchostSplitting: false
   multiplaneOverlay: fullyDisabled
-  enableRecall: false
-  enableCopilot: false
-  enableClickToDo: false
-  enableNotepadAi: false
-  enablePaintAi: false
-  enableHyperV: true
-  enableSandbox: true
   enableConsumerFeatures: false
   downloadDeviceApps: false
-  automaticDeviceEncryption: false
   enableWpbt: false
   useNewOutlook: false
 ",
@@ -880,40 +392,7 @@ tweaks:
         .unwrap();
         let mut out = Resources::new();
         resources(&config.tweaks, &mut out).unwrap();
-        assert_eq!(out.len(), 35);
+        assert_eq!(out.len(), 10);
         assert!(out.iter().any(|r| r.needs_admin()));
-    }
-
-    #[test]
-    fn edits_page_visibility() {
-        let hide = PageVisibility {
-            page: "home",
-            shown: false,
-        };
-        let show = PageVisibility {
-            page: "home",
-            shown: true,
-        };
-        assert_eq!(hide.updated(None).unwrap().as_deref(), Some("hide:home"));
-        assert_eq!(
-            hide.updated(Some("hide:about")).unwrap().as_deref(),
-            Some("hide:about;home")
-        );
-        assert_eq!(
-            hide.updated(Some("hide:Home")).unwrap().as_deref(),
-            Some("hide:Home")
-        );
-        assert_eq!(show.updated(Some("hide:home")).unwrap(), None);
-        assert_eq!(
-            show.updated(Some("hide:home;about")).unwrap().as_deref(),
-            Some("hide:about")
-        );
-        assert_eq!(
-            hide.updated(Some("showonly:home;about"))
-                .unwrap()
-                .as_deref(),
-            Some("showonly:about")
-        );
-        assert!(hide.updated(Some("showonly:home")).is_err());
     }
 }

@@ -9,6 +9,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::{Resources, dword, flag, in_range, string};
+use crate::registry::RegistryBits;
 use crate::resource::Effect;
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -39,6 +40,9 @@ pub struct Keyboard {
     /// Input language hot keys > "Switch Keyboard Layout" (between layouts of
     /// the same language). Must differ from `inputLanguageHotkey`.
     pub keyboard_layout_hotkey: Option<Hotkey>,
+    /// Num Lock on at startup, on the sign-in screen (needs admin) and for
+    /// this user.
+    pub num_lock_on_startup: Option<bool>,
 }
 
 /// A number of milliseconds, or no blinking.
@@ -82,6 +86,19 @@ impl Hotkey {
 }
 
 pub fn resources(keyboard: &Keyboard, out: &mut Resources) -> Result<()> {
+    if let Some(on) = keyboard.num_lock_on_startup {
+        // A number stored as text; bit 1 is Num Lock. Windows ships with
+        // 2147483648 (a high flag bit) on the sign-in screen, so only that
+        // bit is compared and set.
+        for key in [
+            r"HKU\.DEFAULT\Control Panel\Keyboard",
+            r"HKCU\Control Panel\Keyboard",
+        ] {
+            let bits = RegistryBits::text(key, "InitialKeyboardIndicators", 2, 2 * flag(on))?;
+            out.push(Box::new(bits));
+        }
+    }
+
     const KEYBOARD: &str = r"HKCU\Control Panel\Keyboard";
     const TABLET_TIP: &str = r"HKCU\Software\Microsoft\TabletTip\1.7";
     const TOGGLE: &str = r"HKCU\Keyboard Layout\Toggle";

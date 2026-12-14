@@ -10,7 +10,7 @@ use anyhow::Result;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::{Resources, dword, flag};
+use super::{Resources, absent_key, dword, flag, string};
 use crate::resource::Effect;
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -87,6 +87,10 @@ pub struct Explorer {
     pub show_all_folders: Option<bool>,
     /// Navigation pane: "Always show availability status" for cloud files.
     pub show_availability_status: Option<bool>,
+    /// The Windows 10 style right-click menu, with every entry shown instead
+    /// of behind "Show more options". Takes effect after Explorer restarts,
+    /// which `apply` offers to do.
+    pub classic_context_menu: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -122,6 +126,22 @@ pub enum WhenTyping {
 }
 
 pub fn resources(explorer: &Explorer, out: &mut Resources) -> Result<()> {
+    if let Some(on) = explorer.classic_context_menu {
+        // The second key keeps the classic menu on newer builds.
+        for clsid in [
+            "{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}",
+            "{51668040-5e31-4023-bbe3-149163bd80f1}",
+        ] {
+            let key = format!(r"HKCU\Software\Classes\CLSID\{clsid}");
+            let restart = [Effect::RestartExplorer];
+            if on {
+                string(out, &format!(r"{key}\InprocServer32"), "", "", &restart)?;
+            } else {
+                absent_key(out, &key, &restart)?;
+            }
+        }
+    }
+
     const EXPLORER: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer";
     const KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
     const CABINET: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\CabinetState";

@@ -5,7 +5,7 @@ use anyhow::Result;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::{Resources, absent, dword, flag, qword, string};
+use super::{Resources, absent, dword, flag, policy, qword, string};
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -52,6 +52,14 @@ pub struct Privacy {
     /// Activities"), so it needs vindu to run as administrator and applies to
     /// every user; the Settings toggle then shows as managed.
     pub store_activity_history: Option<bool>,
+    /// Microsoft 365 and account offers on the Home page of Settings.
+    /// `false` sets a policy that hides them. Machine-wide: needs admin.
+    pub show_microsoft365_ads_in_settings: Option<bool>,
+    /// Device encryption turning on by itself, which happens on some PCs
+    /// when you sign in with a Microsoft account. `false` prevents it; it
+    /// doesn't decrypt a drive that is already encrypted. Machine-wide:
+    /// needs admin.
+    pub automatic_device_encryption: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -66,6 +74,27 @@ pub enum FeedbackFrequency {
 }
 
 pub fn resources(privacy: &Privacy, out: &mut Resources) -> Result<()> {
+    if let Some(on) = privacy.show_microsoft365_ads_in_settings {
+        policy(
+            out,
+            on,
+            r"HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent",
+            "DisableConsumerAccountStateContent",
+            1,
+            &[],
+        )?;
+    }
+    if let Some(on) = privacy.automatic_device_encryption {
+        policy(
+            out,
+            on,
+            r"HKLM\SYSTEM\CurrentControlSet\Control\BitLocker",
+            "PreventDeviceEncryption",
+            1,
+            &[],
+        )?;
+    }
+
     if let Some(on) = privacy.enable_advertising_id {
         dword(
             out,

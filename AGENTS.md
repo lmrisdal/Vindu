@@ -96,10 +96,12 @@ cd docs && npm run dev         # docs site at localhost:4321/vindu (needs Node 2
 
 - **Config layout:** the top level is `imports`, `packages`, `programs`,
   `settings`, `tweaks`, `services`, `scheduledTasks`, `files`, `registry`, `wsl` and
-  `install`. Options with a page in Settings
-  go in `settings`; ones without (policies, boot and hardware behavior) go in
-  `tweaks`, flat, as `tweaks.<option>`. A policy tweak turned back to the
-  Windows default deletes the policy rather than writing the opposite value. Windows settings go under `settings.<area>.<option>`,
+  `install`. Options go in the `settings` area where people would look for
+  them, whether or not Windows shows them in Settings (policies included);
+  `tweaks` is for what fits no area (sign-in, boot, hardware and app
+  behavior), flat, as `tweaks.<option>`. A policy option turned back to the
+  Windows default deletes the policy rather than writing the opposite value
+  (`settings::policy`). Windows settings go under `settings.<area>.<option>`,
   named in Windows UI terms (not registry names). Booleans are
   positive (`show*`, `enable*`); more than two states is an enum. Collections
   of named things are maps keyed by name, not lists, so files merge cleanly.

@@ -6,7 +6,9 @@
 //! plugged in (AC) and on battery (DC). The power mode is the plan's
 //! overlay, set the way Settings does.
 
-use anyhow::{Result, bail};
+use std::process::Command;
+
+use anyhow::{Context as _, Result, bail};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use windows_sys::Win32::Foundation::{ERROR_SUCCESS, HLOCAL, LocalFree};
@@ -22,7 +24,7 @@ use windows_sys::Win32::System::SystemServices::{
 };
 use windows_sys::core::GUID;
 
-use super::{Resources, in_range};
+use super::{RESTART, Resources, dword, flag, in_range, policy};
 use crate::resource::{Context, Effect, Resource, Status};
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -41,7 +43,7 @@ pub struct Power {
     /// "Make my device sleep after", on battery: minutes, or `never`.
     pub sleep_after_on_battery: Option<Minutes>,
     /// "Make my device hibernate after", plugged in: minutes, or `never`.
-    /// Only used while hibernation is on (`tweaks.enableHibernation`).
+    /// Only used while hibernation is on (`enableHibernation`).
     pub hibernate_after: Option<Minutes>,
     /// "Make my device hibernate after", on battery: minutes, or `never`.
     pub hibernate_after_on_battery: Option<Minutes>,
@@ -61,6 +63,21 @@ pub struct Power {
     /// 1 to 100, or `never`. Windows default: 20 or 30, depending on the
     /// plan.
     pub energy_saver_at: Option<Percent>,
+    /// Hibernation, and with it the hibernation file and Fast startup. Set
+    /// with `powercfg /hibernate`. Needs admin.
+    pub enable_hibernation: Option<bool>,
+    /// Fast startup: shutting down hibernates the system part of Windows,
+    /// so the next start is faster. Turning it off makes every shutdown a
+    /// full one, which dual booting needs. Can't be `true` with
+    /// `enableHibernation: false`. Machine-wide: needs admin.
+    pub enable_fast_startup: Option<bool>,
+    /// Modern Standby (S0 low power idle). `false` makes Windows use S3
+    /// sleep instead, on PCs whose firmware supports it. Machine-wide:
+    /// needs admin. Takes effect after a restart.
+    pub enable_modern_standby: Option<bool>,
+    /// Network connectivity in Modern Standby, on battery and plugged in.
+    /// Set as a power policy. Machine-wide: needs admin.
+    pub enable_network_in_standby: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -116,6 +133,41 @@ const BALANCED: GUID = GUID::from_u128(0);
 const BEST_PERFORMANCE: GUID = GUID::from_u128(0xded574b5_45a0_4f42_8737_46345c09c238);
 
 pub fn resources(power: &Power, out: &mut Resources) -> Result<()> {
+    const CONTROL: &str = r"HKLM\SYSTEM\CurrentControlSet\Control";
+    if let Some(on) = power.enable_hibernation {
+        out.push(Box::new(Hibernation { on }));
+    }
+    if power.enable_hibernation == Some(false) && power.enable_fast_startup == Some(true) {
+        bail!(
+            "settings.power.enableFastStartup can't be true with settings.power.enableHibernation: false"
+        );
+    }
+    if let Some(on) = power.enable_fast_startup {
+        dword(
+            out,
+            &format!(r"{CONTROL}\Session Manager\Power"),
+            "HiberbootEnabled",
+            flag(on),
+            &[],
+        )?;
+    }
+    if let Some(on) = power.enable_modern_standby {
+        policy(
+            out,
+            on,
+            &format!(r"{CONTROL}\Power"),
+            "PlatformAoAcOverride",
+            0,
+            &[RESTART],
+        )?;
+    }
+    if let Some(on) = power.enable_network_in_standby {
+        // "Allow network connectivity during connected-standby".
+        let key = r"HKLM\SOFTWARE\Policies\Microsoft\Power\PowerSettings\f15576e8-98b7-4186-b944-eafa664402d9";
+        dword(out, key, "ACSettingIndex", flag(on), &[])?;
+        dword(out, key, "DCSettingIndex", flag(on), &[])?;
+    }
+
     if let Some(mode) = power.power_mode {
         out.push(Box::new(Overlay(mode)));
     }
@@ -490,6 +542,53 @@ fn show_mode(mode: PowerMode) -> &'static str {
     }
 }
 
+/// Hibernation, read from the registry and set with `powercfg`, which also
+/// creates or deletes the hibernation file.
+struct Hibernation {
+    on: bool,
+}
+
+impl Resource for Hibernation {
+    fn label(&self) -> String {
+        "hibernation".to_string()
+    }
+
+    fn check(&self, _ctx: &mut Context) -> Result<Status> {
+        let key = windows_registry::LOCAL_MACHINE
+            .open(r"SYSTEM\CurrentControlSet\Control\Power")
+            .context("could not read the power settings")?;
+        let current = key
+            .get_u32("HibernateEnabled")
+            .or_else(|_| key.get_u32("HibernateEnabledDefault"))
+            .ok()
+            .map(|v| v != 0);
+        Ok(if current == Some(self.on) {
+            Status::Ok
+        } else {
+            Status::Change {
+                from: current.map(|c| c.to_string()),
+                to: self.on.to_string(),
+            }
+        })
+    }
+
+    fn apply(&self, _ctx: &mut Context) -> Result<()> {
+        let output = Command::new("powercfg.exe")
+            .args(["/hibernate", if self.on { "on" } else { "off" }])
+            .output()
+            .context("could not run powercfg")?;
+        if !output.status.success() {
+            let text = String::from_utf8_lossy(&output.stdout);
+            bail!("powercfg failed ({}): {}", output.status, text.trim());
+        }
+        Ok(())
+    }
+
+    fn needs_admin(&self) -> bool {
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -553,5 +652,16 @@ mod tests {
         value.read(&scheme).unwrap();
         let mut overlay = BALANCED;
         assert_eq!(unsafe { PowerGetActualOverlayScheme(&mut overlay) }, 0);
+    }
+
+    #[test]
+    fn rejects_fast_startup_without_hibernation() {
+        let config = crate::config::Config::parse(
+            "settings:\n  power:\n    enableHibernation: false\n    enableFastStartup: true\n",
+        )
+        .unwrap();
+        let power = config.settings.power.unwrap();
+        let err = resources(&power, &mut Resources::new()).unwrap_err();
+        assert!(err.to_string().contains("enableFastStartup"));
     }
 }

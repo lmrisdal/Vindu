@@ -141,6 +141,9 @@ settings:
     wallpaper: C:\Windows\Web\Wallpaper\Windows\img0.jpg # full path or https URL; default: this file
     wallpaperFit: fill # fill, fit, stretch, tile, center or span; default: fill
     showLockScreenTips: true # default: true
+    enableDesktopSpotlight: true # Spotlight as a background choice; needs admin; default: true
+    enableLockScreen: true # false is honored on Enterprise and Education; needs admin; default: true
+    blurSignInBackground: true # needs admin; default: true
   desktop:
     showIcons: true # default: true
     showComputer: false # "This PC"; default: false
@@ -168,6 +171,8 @@ settings:
     shareAnyWindow: false # default: false
     showDesktopFromCorner: true # default: true
     showRecentSearchesOnHover: true # default: true
+    enableWidgets: true # false also removes the taskbar button; needs admin; default: true
+    clickOpensLastWindow: false # instead of thumbnails, for apps with several windows; default: false
   start:
     layout: default # default, morePins or moreRecommendations; default: default
     showRecentlyAddedApps: true # default: true
@@ -178,6 +183,9 @@ settings:
     showAccountNotifications: true # default: true
     showMobileDevice: true # Phone Link beside Start; default: true
     allAppsView: category # category, grid or list; default: category
+    classicStartMenu: false # Start from before the 2025 redesign; needs admin and a restart; default: false
+    showRecommendedSection: true # false also marks the PC as an education environment; needs admin; default: true
+    showAllApps: true # needs admin; default: true
   search:
     showWebResults: true # false sets a user policy, needs admin; default: true
     showSearchHighlights: true # default: true
@@ -221,6 +229,7 @@ settings:
     expandToOpenFolder: false # default: false
     showAllFolders: false # default: false
     showAvailabilityStatus: false # default: false
+    classicContextMenu: false # Windows 10 style right-click menu; default: false
   mouse:
     acceleration: true # "Enhance pointer precision"; default: true
     pointerSpeed: 10 # 1 (slowest) to 20 (fastest); default: 10
@@ -242,6 +251,7 @@ settings:
     printScreenOpensSnippingTool: true # default: true
     inputLanguageHotkey: leftAltShift # leftAltShift, ctrlShift, graveAccent or none; default: leftAltShift
     keyboardLayoutHotkey: ctrlShift # same choices, must differ from the above; default: ctrlShift
+    numLockOnStartup: false # default: false
   accessibility:
     animationEffects: true # default: true
     alwaysShowScrollbars: false # default: false
@@ -303,6 +313,7 @@ settings:
     showWelcomeExperience: true # default: true
     suggestFinishingSetup: true # default: true
     showTips: true # default: true
+    enableNotificationCenter: true # notifications and calendar flyout; needs admin; default: true
   privacy:
     enableAdvertisingId: false # default: chosen during Windows setup
     shareLanguageListWithWebsites: true # default: true
@@ -318,6 +329,14 @@ settings:
     enableLocationServices: true # HKLM, needs admin; default: true
     enableFindMyDevice: true # false sets an HKLM policy, needs admin; default: true
     storeActivityHistory: false # HKLM policy, needs admin; default: not set (Settings decides)
+    showMicrosoft365AdsInSettings: true # offers on the Settings Home page; needs admin; default: true
+    automaticDeviceEncryption: true # false prevents it; doesn't decrypt; needs admin; default: true
+  ai: # needs admin
+    enableRecall: true # Copilot+ PCs; default: true
+    enableClickToDo: true # Copilot+ PCs; default: true
+    enableCopilot: true # older built-in Copilot and "Ask Copilot" in Explorer; default: true
+    enableNotepadAi: true # default: true
+    enablePaintAi: true # default: true
   power: # values of the active power plan; defaults depend on the PC and plan
     powerMode: balanced # bestPowerEfficiency, balanced or bestPerformance; default: balanced
     screenOffAfter: 10 # minutes, or never
@@ -333,6 +352,10 @@ settings:
     sleepButtonAction: sleep # same choices
     sleepButtonActionOnBattery: sleep
     energySaverAt: 20 # battery percent, 1-100, or never
+    enableHibernation: true # via powercfg; also Fast startup; needs admin; default: true on most PCs
+    enableFastStartup: true # false makes every shutdown a full one; needs admin; default: true
+    enableModernStandby: true # false uses S3 sleep where the firmware has it; needs admin and a restart; default: true
+    enableNetworkInStandby: true # in Modern Standby; needs admin; default: true
   sound:
     outputDevice: Speakers (Realtek(R) Audio) # "default for audio"; full name: both lines Settings shows, "Name (Device)"; must be connected
     communicationsOutputDevice: Headphones (USB Headset) # "default for communications"
@@ -354,6 +377,9 @@ settings:
     enableDeveloperMode: false # HKLM, needs admin; default: false
     sudo: off # off, newWindow, inputDisabled or inline; HKLM, needs admin; default: off
     enableLongPaths: false # HKLM, needs admin; default: false
+    showSettingsHome: true # the Home page in Settings; needs admin; default: true
+    enableHyperV: false # not on Home; needs admin and a restart; default: false
+    enableSandbox: false # Windows Sandbox; not on Home; needs admin and a restart; default: false
   gaming:
     openGameBarWithController: true # default: true
     enableGameRecording: true # takes full effect after sign-out; default: true
@@ -384,48 +410,20 @@ settings:
     includeDriversInUpdates: true # needs admin; default: true
     enableDeliveryOptimization: true # share updates with other PCs; needs admin; default: true
 
-# Changes without a page in Settings: policies, boot and hardware behavior.
+# Changes that fit no settings area: sign-in, boot, hardware and app behavior.
 # Most are machine-wide (HKLM) and need admin. Values shown are the defaults.
 tweaks:
-  # Start, Settings and taskbar
-  classicContextMenu: false # Windows 10 style right-click menu; default: false
-  classicStartMenu: false # Start from before the 2025 redesign; needs a restart; default: false
-  showStartRecommendedSection: true # false also marks the PC as an education environment; default: true
-  showSettingsHome: true # the Home page in Settings; default: true
-  enableNotificationCenter: true # notifications and calendar flyout; default: true
-  showStartAllApps: true # the All apps list in Start; default: true
-  showMicrosoft365AdsInSettings: true # offers on the Settings Home page; default: true
-  enableWidgets: true # false also removes the taskbar button; default: true
-  taskbarClickOpensLastWindow: false # instead of thumbnails, for apps with several windows; default: false
-  enableDesktopSpotlight: true # Spotlight as a background choice; default: true
   # Sign-in and startup
-  enableLockScreen: true # false is honored on Enterprise and Education; default: true
-  blurLogonBackground: true # default: true
   showDetailedLogonStatus: false # default: false
   delayStartupApps: true # false runs startup apps right after sign-in; default: true
-  numLockOnStartup: false # default: false
   showBsodDetails: false # stop code parameters instead of a sad face; default: false
-  # Power and hardware
-  enableHibernation: true # via powercfg; also Fast startup; default: true on most PCs
-  enableFastStartup: true # false makes every shutdown a full one; default: true
-  enableModernStandby: true # false uses S3 sleep where the firmware has it; default: true
-  enableNetworkInStandby: true # in Modern Standby; default: true
+  # Boot and hardware
   hardwareClockUtc: false # for dual booting Linux; default: false
   enableSvchostSplitting: true # false saves some memory; default: true
   multiplaneOverlay: enabled # enabled, disabled or fullyDisabled; default: enabled
-  # AI features
-  enableRecall: true # Copilot+ PCs; default: true
-  enableClickToDo: true # Copilot+ PCs; default: true
-  enableCopilot: true # older built-in Copilot and "Ask Copilot" in Explorer; default: true
-  enableNotepadAi: true # default: true
-  enablePaintAi: true # default: true
-  # Windows features (not on Home; need a restart)
-  enableHyperV: false # default: false
-  enableSandbox: false # Windows Sandbox; default: false
   # Other
   enableConsumerFeatures: true # suggested apps; the policy part is honored on Enterprise and Education; default: true
   downloadDeviceApps: true # manufacturer apps for devices, like Razer Synapse; default: true
-  automaticDeviceEncryption: true # false prevents it; doesn't decrypt; default: true
   enableWpbt: true # programs from the PC firmware; default: true
   useNewOutlook: false # Microsoft 365 Outlook; default: chosen by Office
 

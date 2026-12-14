@@ -4,8 +4,9 @@ use anyhow::Result;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::{Resources, dword, flag};
+use super::{RESTART, Resources, dword, flag, policy};
 use crate::resource::Effect;
+use crate::tweaks::{DISABLED, feature_override};
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -32,6 +33,18 @@ pub struct Start {
     /// as a list (the View menu in All apps). Used by the redesigned Start
     /// menu.
     pub all_apps_view: Option<AllAppsView>,
+    /// The Start menu layout from before the 2025 redesign, through a
+    /// Windows feature override. A later Windows update may ignore it.
+    /// Machine-wide: needs admin. Takes effect after a restart.
+    pub classic_start_menu: Option<bool>,
+    /// The "Recommended" section. Hiding it uses a policy Windows only
+    /// honors in education environments, so it also marks the PC as one,
+    /// which turns off Windows Spotlight on the lock screen. Machine-wide:
+    /// needs admin.
+    pub show_recommended_section: Option<bool>,
+    /// The All apps list. `false` sets a user policy that removes it. Needs
+    /// admin.
+    pub show_all_apps: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -52,6 +65,41 @@ pub enum AllAppsView {
 }
 
 pub fn resources(start: &Start, out: &mut Resources) -> Result<()> {
+    let restart_explorer = [Effect::RestartExplorer];
+    if let Some(on) = start.classic_start_menu {
+        // The Start menu redesign's feature flag, turned off.
+        let state = on.then_some(DISABLED);
+        feature_override(out, 47205210, state, &[RESTART])?;
+    }
+    if let Some(on) = start.show_recommended_section {
+        for (key, name) in [
+            (
+                r"HKLM\SOFTWARE\Microsoft\PolicyManager\current\device\Start",
+                "HideRecommendedSection",
+            ),
+            (
+                r"HKLM\SOFTWARE\Microsoft\PolicyManager\current\device\Education",
+                "IsEducationEnvironment",
+            ),
+            (
+                r"HKLM\SOFTWARE\Policies\Microsoft\Windows\Explorer",
+                "HideRecommendedSection",
+            ),
+        ] {
+            policy(out, on, key, name, 1, &restart_explorer)?;
+        }
+    }
+    if let Some(on) = start.show_all_apps {
+        policy(
+            out,
+            on,
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer",
+            "NoStartMenuMorePrograms",
+            1,
+            &restart_explorer,
+        )?;
+    }
+
     const ADVANCED: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
     const START: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Start";
     let tray = [Effect::SettingChange("TraySettings")];

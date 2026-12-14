@@ -50,8 +50,8 @@ pub struct Config {
     #[serde(default)]
     pub settings: Settings,
 
-    /// Tweaks without a page in Settings: policies, boot and hardware
-    /// behavior, classic menus. Most are machine-wide and need admin.
+    /// Tweaks that fit no settings area: sign-in, boot, hardware and app
+    /// behavior. Most are machine-wide and need admin.
     #[serde(default)]
     pub tweaks: crate::tweaks::Tweaks,
 

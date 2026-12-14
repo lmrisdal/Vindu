@@ -4,7 +4,7 @@ use anyhow::Result;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::{Resources, dword, flag};
+use super::{Resources, dword, flag, policy};
 use crate::resource::Effect;
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -24,11 +24,25 @@ pub struct Notifications {
     pub suggest_finishing_setup: Option<bool>,
     /// Additional settings: "Get tips and suggestions when using Windows".
     pub show_tips: Option<bool>,
+    /// The notification center and calendar flyout from the taskbar clock.
+    /// `false` sets a policy that removes them. Needs admin.
+    pub enable_notification_center: Option<bool>,
 }
 
 const SIGN_OUT: Effect = Effect::Note("Notification changes fully take effect after you sign out.");
 
 pub fn resources(notifications: &Notifications, out: &mut Resources) -> Result<()> {
+    if let Some(on) = notifications.enable_notification_center {
+        policy(
+            out,
+            on,
+            r"HKCU\Software\Policies\Microsoft\Windows\Explorer",
+            "DisableNotificationCenter",
+            1,
+            &[Effect::RestartExplorer],
+        )?;
+    }
+
     const SETTINGS: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
     const CDM: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
     if let Some(on) = notifications.enable {

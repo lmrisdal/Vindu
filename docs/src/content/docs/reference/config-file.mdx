@@ -10,7 +10,7 @@ imports: [] # other config files and modules to merge in
 packages: {} # apps to install with winget, scoop or from GitHub releases
 programs: {} # apps to install and configure
 settings: {} # Windows settings
-tweaks: {} # changes without a page in Settings
+tweaks: {} # changes that fit no settings area
 services: {} # startup type of Windows services
 scheduledTasks: {} # programs to run at sign-in or daily
 files: {} # files to write onto the machine
@@ -340,43 +340,44 @@ doesn't know can be added with a [module](#modules).
 ## `settings`
 
 Windows settings, grouped by the part of Windows they belong to and named after the labels in the
-Settings app. Every option is optional: leave out what you don't want Vindu to manage.
+Settings app. Some options have no switch in Settings (policies, for example) and sit in the area
+where you'd look for them. Every option is optional: leave out what you don't want Vindu to manage.
 
 | Area                                                         | What it covers                                                    |
 | ------------------------------------------------------------ | ----------------------------------------------------------------- |
 | [`personalization`](/Vindu/reference/settings/personalization/) | Dark mode, accent color, transparency, wallpaper, lock screen     |
 | [`desktop`](/Vindu/reference/settings/desktop/)              | Desktop icons                                                     |
 | [`taskbar`](/Vindu/reference/settings/taskbar/)              | Alignment, search, buttons, clock, behaviors                      |
-| [`start`](/Vindu/reference/settings/start/)                  | Start menu layout and recommendations                             |
+| [`start`](/Vindu/reference/settings/start/)                  | Start menu layout, recommendations, classic Start menu            |
 | [`search`](/Vindu/reference/settings/search/)                | Web results, search highlights, history, SafeSearch               |
-| [`explorer`](/Vindu/reference/settings/explorer/)            | File Explorer and Folder Options                                  |
+| [`explorer`](/Vindu/reference/settings/explorer/)            | File Explorer, Folder Options, classic right-click menu           |
 | [`mouse`](/Vindu/reference/settings/mouse/)                  | Pointer speed and precision, buttons, scrolling                   |
 | [`keyboard`](/Vindu/reference/settings/keyboard/)            | Repeat rate, cursor blink, typing, input language hotkeys         |
 | [`accessibility`](/Vindu/reference/settings/accessibility/)  | Visual effects, text size, Sticky/Filter/Toggle keys              |
 | [`multitasking`](/Vindu/reference/settings/multitasking/)    | Snap windows, Alt+Tab, title bar shake                            |
 | [`notifications`](/Vindu/reference/settings/notifications/)  | Notifications, lock screen, tips                                  |
 | [`privacy`](/Vindu/reference/settings/privacy/)              | Advertising ID, diagnostics, location, activity history           |
-| [`system`](/Vindu/reference/settings/system/)                | Clipboard, Storage Sense, nearby sharing, developer settings      |
+| [`ai`](/Vindu/reference/settings/ai/)                        | Recall, Click to Do, Copilot, AI in Notepad and Paint             |
+| [`system`](/Vindu/reference/settings/system/)                | Clipboard, Storage Sense, developer settings, Hyper-V, Sandbox    |
 | [`gaming`](/Vindu/reference/settings/gaming/)                | Game Bar, Game Mode, captures                                     |
 | [`region`](/Vindu/reference/settings/region/)                | Date and time formats, first day of week, number formats          |
-| [`windowsUpdate`](/Vindu/reference/settings/windowsUpdate/)  | Windows Update advanced options                                   |
+| [`windowsUpdate`](/Vindu/reference/settings/windowsUpdate/)  | Automatic updates, restarts, drivers, Delivery Optimization       |
 
 Most settings change the current user only. A few are machine-wide (they write to `HKLM`) and need
 Vindu to run as administrator; their descriptions say so.
 
 ## `tweaks`
 
-Changes without a page in the Settings app: policies, boot and hardware behavior, the classic
-right-click menu, AI features and more. Each tweak is one option, shown in the plan by its own
-name. Most are machine-wide and need Vindu to run as administrator. See the
-[Tweaks reference](/Vindu/reference/tweaks/) for every option.
+Changes that fit no settings area: sign-in and startup, boot and hardware behavior, and a few
+app defaults. Each tweak is one option, shown in the plan by its own name. Most are machine-wide
+and need Vindu to run as administrator. See the [Tweaks reference](/Vindu/reference/tweaks/) for
+every option.
 
 ```yaml
 tweaks:
-  classicContextMenu: true
-  enableHibernation: false
+  showBsodDetails: true
   hardwareClockUtc: true
-  enableRecall: false
+  useNewOutlook: false
 ```
 
 ## `services`

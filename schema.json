@@ -62,7 +62,7 @@
       "$ref": "#/$defs/Settings"
     },
     "tweaks": {
-      "description": "Tweaks without a page in Settings: policies, boot and hardware\nbehavior, classic menus. Most are machine-wide and need admin.",
+      "description": "Tweaks that fit no settings area: sign-in, boot, hardware and app\nbehavior. Most are machine-wide and need admin.",
       "$ref": "#/$defs/Tweaks"
     },
     "wsl": {
@@ -192,6 +192,47 @@
         },
         "metered": {
           "description": "\"Metered connection\" for a wired adapter, on any network it connects\nto. Needs admin. Windows default: `false`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Ai": {
+      "type": "object",
+      "properties": {
+        "enableClickToDo": {
+          "description": "Click to Do: actions on what's on screen, on Copilot+ PCs.\nMachine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableCopilot": {
+          "description": "Copilot in Windows. `false` sets policies that turn off the older\nbuilt-in Copilot, and hides \"Ask Copilot\" from Explorer's\nright-click menu. The Copilot app itself is a package: remove it in\n`packages`. Needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableNotepadAi": {
+          "description": "AI features in Notepad (Rewrite, Summarize). Machine-wide: needs\nadmin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enablePaintAi": {
+          "description": "AI features in Paint (Cocreator, Generative fill, Generative erase,\nImage creator, Remove background). Machine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableRecall": {
+          "description": "Recall: saving snapshots of the screen, on Copilot+ PCs. `false` sets\npolicies that turn off snapshots and remove Recall, and unpins it\nfrom the taskbar. Machine-wide: needs admin.",
           "type": [
             "boolean",
             "null"
@@ -765,6 +806,13 @@
     "Explorer": {
       "type": "object",
       "properties": {
+        "classicContextMenu": {
+          "description": "The Windows 10 style right-click menu, with every entry shown instead\nof behind \"Show more options\". Takes effect after Explorer restarts,\nwhich `apply` offers to do.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "compactView": {
           "description": "\"Decrease space between items (compact view)\".",
           "type": [
@@ -1558,6 +1606,13 @@
             }
           ]
         },
+        "numLockOnStartup": {
+          "description": "Num Lock on at startup, on the sign-in screen (needs admin) and for\nthis user.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "printScreenOpensSnippingTool": {
           "description": "Keyboard > \"Use the Print screen key to open screen capture\" (Snipping\nTool). Takes effect after you sign out.",
           "type": [
@@ -2103,6 +2158,13 @@
             "null"
           ]
         },
+        "enableNotificationCenter": {
+          "description": "The notification center and calendar flyout from the taskbar clock.\n`false` sets a policy that removes them. Needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "playSounds": {
           "description": "\"Allow notifications to play sounds\".",
           "type": [
@@ -2246,6 +2308,27 @@
             }
           ]
         },
+        "blurSignInBackground": {
+          "description": "The blurred (acrylic) background of the sign-in screen. Machine-wide:\nneeds admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableDesktopSpotlight": {
+          "description": "Windows Spotlight as a background choice. `false` sets a user policy\nthat removes it. Needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableLockScreen": {
+          "description": "The lock screen before the sign-in screen. `false` sets a policy that\nWindows honors on the Enterprise and Education editions.\nMachine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "showAccentColorOnStartAndTaskbar": {
           "description": "Colors > \"Show accent color on Start and taskbar\". Only has an effect\nwith `windowsMode: dark`.",
           "type": [
@@ -2318,6 +2401,34 @@
     "Power": {
       "type": "object",
       "properties": {
+        "enableFastStartup": {
+          "description": "Fast startup: shutting down hibernates the system part of Windows,\nso the next start is faster. Turning it off makes every shutdown a\nfull one, which dual booting needs. Can't be `true` with\n`enableHibernation: false`. Machine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableHibernation": {
+          "description": "Hibernation, and with it the hibernation file and Fast startup. Set\nwith `powercfg /hibernate`. Needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableModernStandby": {
+          "description": "Modern Standby (S0 low power idle). `false` makes Windows use S3\nsleep instead, on PCs whose firmware supports it. Machine-wide:\nneeds admin. Takes effect after a restart.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableNetworkInStandby": {
+          "description": "Network connectivity in Modern Standby, on battery and plugged in.\nSet as a power policy. Machine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "energySaverAt": {
           "description": "\"Turn energy saver on automatically at\" this battery percentage,\n1 to 100, or `never`. Windows default: 20 or 30, depending on the\nplan.",
           "anyOf": [
@@ -2330,7 +2441,7 @@
           ]
         },
         "hibernateAfter": {
-          "description": "\"Make my device hibernate after\", plugged in: minutes, or `never`.\nOnly used while hibernation is on (`tweaks.enableHibernation`).",
+          "description": "\"Make my device hibernate after\", plugged in: minutes, or `never`.\nOnly used while hibernation is on (`enableHibernation`).",
           "anyOf": [
             {
               "$ref": "#/$defs/Minutes"
@@ -2694,6 +2805,13 @@
     "Privacy": {
       "type": "object",
       "properties": {
+        "automaticDeviceEncryption": {
+          "description": "Device encryption turning on by itself, which happens on some PCs\nwhen you sign in with a Microsoft account. `false` prevents it; it\ndoesn't decrypt a drive that is already encrypted. Machine-wide:\nneeds admin.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "enableAdvertisingId": {
           "description": "General: \"Let apps show me personalized ads by using my advertising ID\".",
           "type": [
@@ -2763,6 +2881,13 @@
         },
         "shareLanguageListWithWebsites": {
           "description": "General: \"Let websites show me locally relevant content by accessing my\nlanguage list\".",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showMicrosoft365AdsInSettings": {
+          "description": "Microsoft 365 and account offers on the Home page of Settings.\n`false` sets a policy that hides them. Machine-wide: needs admin.",
           "type": [
             "boolean",
             "null"
@@ -3310,6 +3435,17 @@
             }
           ]
         },
+        "ai": {
+          "description": "AI features: Recall, Click to Do, Copilot, and AI in Notepad and\nPaint.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ai"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "desktop": {
           "description": "Desktop icons and desktop behavior.",
           "anyOf": [
@@ -3677,6 +3813,13 @@
             }
           ]
         },
+        "classicStartMenu": {
+          "description": "The Start menu layout from before the 2025 redesign, through a\nWindows feature override. A later Windows update may ignore it.\nMachine-wide: needs admin. Takes effect after a restart.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "layout": {
           "description": "Start layout: room for pins versus recommendations. Used by the\nWindows 11 23H2/24H2 Start menu; the redesigned Start menu ignores it.",
           "anyOf": [
@@ -3690,6 +3833,13 @@
         },
         "showAccountNotifications": {
           "description": "Show account-related notifications.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showAllApps": {
+          "description": "The All apps list. `false` sets a user policy that removes it. Needs\nadmin.",
           "type": [
             "boolean",
             "null"
@@ -3725,6 +3875,13 @@
         },
         "showRecommendedFiles": {
           "description": "Show recommended files in Start, recent files in File Explorer, and\nitems in Jump Lists.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "showRecommendedSection": {
+          "description": "The \"Recommended\" section. Hiding it uses a policy Windows only\nhonors in education environments, so it also marks the PC as one,\nwhich turns off Windows Spotlight on the lock screen. Machine-wide:\nneeds admin.",
           "type": [
             "boolean",
             "null"
@@ -3834,8 +3991,22 @@
             "null"
           ]
         },
+        "enableHyperV": {
+          "description": "Hyper-V, with its management tools (System > Optional features). Not\non the Home edition. Needs admin. Takes effect after a restart.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "enableLongPaths": {
           "description": "For developers: \"Enable long paths\" (paths longer than 260\ncharacters, for apps that opt in). Machine-wide (HKLM): needs vindu\nto run as administrator.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "enableSandbox": {
+          "description": "Windows Sandbox: a throwaway desktop in a window (System > Optional\nfeatures). Not on the Home edition. Needs admin. Takes effect after a\nrestart.",
           "type": [
             "boolean",
             "null"
@@ -3857,6 +4028,13 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "showSettingsHome": {
+          "description": "The Home page in the Settings app. Edits the user's Settings page\nvisibility policy, keeping any other pages listed there. Needs admin.",
+          "type": [
+            "boolean",
+            "null"
           ]
         },
         "storageSenseCadence": {
@@ -4101,6 +4279,13 @@
             "null"
           ]
         },
+        "clickOpensLastWindow": {
+          "description": "Clicking the button of an app with several windows switches to its\nlast active window, instead of showing thumbnails; clicking again\ncycles through them.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "combineButtons": {
           "description": "Combine taskbar buttons and hide labels, on the main taskbar.",
           "anyOf": [
@@ -4121,6 +4306,13 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "enableWidgets": {
+          "description": "Widgets (news and interests). `false` sets a policy that turns them\noff and removes the taskbar button. Machine-wide: needs admin.",
+          "type": [
+            "boolean",
+            "null"
           ]
         },
         "position": {
@@ -4262,34 +4454,6 @@
     "Tweaks": {
       "type": "object",
       "properties": {
-        "automaticDeviceEncryption": {
-          "description": "Device encryption turning on by itself, which happens on some PCs\nwhen you sign in with a Microsoft account. `false` prevents it; it\ndoesn't decrypt a drive that is already encrypted. Machine-wide:\nneeds admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "blurLogonBackground": {
-          "description": "The blurred (acrylic) background of the sign-in screen. Machine-wide:\nneeds admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "classicContextMenu": {
-          "description": "The Windows 10 style right-click menu in Explorer, with every entry\nshown instead of behind \"Show more options\". Takes effect after\nExplorer restarts, which `apply` offers to do.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "classicStartMenu": {
-          "description": "The Start menu layout from before the 2025 redesign, through a\nWindows feature override. A later Windows update may ignore it.\nMachine-wide: needs admin. Takes effect after a restart.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
         "delayStartupApps": {
           "description": "The delay before startup apps run after signing in. `false` starts\nthem right away.",
           "type": [
@@ -4304,13 +4468,6 @@
             "null"
           ]
         },
-        "enableClickToDo": {
-          "description": "Click to Do: actions on what's on screen, on Copilot+ PCs.\nMachine-wide: needs admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
         "enableConsumerFeatures": {
           "description": "Windows consumer features: apps and links Windows installs or pins\nfor you, such as suggested Store apps, and app suggestions in Start.\n`false` turns them off for this user on every edition, and also sets\na policy that Windows honors on the Enterprise and Education\neditions, which needs admin.",
           "type": [
@@ -4318,106 +4475,8 @@
             "null"
           ]
         },
-        "enableCopilot": {
-          "description": "Copilot in Windows. `false` sets policies that turn off the older\nbuilt-in Copilot, and hides \"Ask Copilot\" from Explorer's\nright-click menu. The Copilot app itself is a package: remove it in\n`packages`. Needs admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "enableDesktopSpotlight": {
-          "description": "Windows Spotlight as a desktop background choice. `false` sets a user\npolicy that removes it. Needs admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "enableFastStartup": {
-          "description": "Fast startup: shutting down hibernates the system part of Windows,\nso the next start is faster. Turning it off makes every shutdown a\nfull one, which dual booting needs. Can't be `true` with\n`enableHibernation: false`. Machine-wide: needs admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "enableHibernation": {
-          "description": "Hibernation, and with it the hibernation file and Fast startup. Set\nwith `powercfg /hibernate`. Needs admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "enableHyperV": {
-          "description": "Hyper-V, with its management tools (Windows features). Not on the\nHome edition. Needs admin. Takes effect after a restart.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "enableLockScreen": {
-          "description": "The lock screen before the sign-in screen. `false` sets a policy that\nWindows honors on the Enterprise and Education editions.\nMachine-wide: needs admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "enableModernStandby": {
-          "description": "Modern Standby (S0 low power idle). `false` makes Windows use S3\nsleep instead, on PCs whose firmware supports it. Machine-wide:\nneeds admin. Takes effect after a restart.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "enableNetworkInStandby": {
-          "description": "Network connectivity in Modern Standby, on battery and plugged in.\nSet as a power policy. Machine-wide: needs admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "enableNotepadAi": {
-          "description": "AI features in Notepad (Rewrite, Summarize). Machine-wide: needs\nadmin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "enableNotificationCenter": {
-          "description": "The notification center and calendar flyout from the taskbar clock.\n`false` sets a policy that removes them. Needs admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "enablePaintAi": {
-          "description": "AI features in Paint (Cocreator, Generative fill, Generative erase,\nImage creator, Remove background). Machine-wide: needs admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "enableRecall": {
-          "description": "Recall: saving snapshots of the screen, on Copilot+ PCs. `false` sets\npolicies that turn off snapshots and remove Recall, and unpins it\nfrom the taskbar. Machine-wide: needs admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "enableSandbox": {
-          "description": "Windows Sandbox: a throwaway desktop in a window (Windows features).\nNot on the Home edition. Needs admin. Takes effect after a restart.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
         "enableSvchostSplitting": {
           "description": "Running services in separate svchost.exe processes. `false` groups\nthem into fewer processes, which saves some memory on PCs with\nlittle of it, and can break some Xbox services. Machine-wide: needs\nadmin. Takes effect after a restart.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "enableWidgets": {
-          "description": "Widgets (news and interests). `false` sets a policy that turns them\noff and removes the taskbar button. Machine-wide: needs admin.",
           "type": [
             "boolean",
             "null"
@@ -4448,13 +4507,6 @@
             }
           ]
         },
-        "numLockOnStartup": {
-          "description": "Num Lock on at startup, on the sign-in screen (needs admin) and for\nthis user.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
         "showBsodDetails": {
           "description": "The stop code parameters on the blue screen, instead of a sad face\nand a QR code. Machine-wide: needs admin.",
           "type": [
@@ -4464,41 +4516,6 @@
         },
         "showDetailedLogonStatus": {
           "description": "Detailed status messages while signing in and out (\"Applying user\nsettings\", ...). Machine-wide: needs admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "showMicrosoft365AdsInSettings": {
-          "description": "Microsoft 365 and account offers on the Home page of Settings.\n`false` sets a policy that hides them. Machine-wide: needs admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "showSettingsHome": {
-          "description": "The Home page in the Settings app. Edits the user's Settings page\nvisibility policy, keeping any other pages listed there. Needs admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "showStartAllApps": {
-          "description": "The All apps list in Start. `false` sets a user policy that removes\nit. Needs admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "showStartRecommendedSection": {
-          "description": "The \"Recommended\" section in Start. Hiding it uses a policy Windows\nonly honors in education environments, so it also marks the PC as\none, which turns off Windows Spotlight on the lock screen.\nMachine-wide: needs admin.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "taskbarClickOpensLastWindow": {
-          "description": "Clicking a taskbar button of an app with several windows switches to\nits last active window, instead of showing thumbnails; clicking\nagain cycles through them.",
           "type": [
             "boolean",
             "null"

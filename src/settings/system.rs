@@ -1,7 +1,7 @@
 //! `settings.system`: System > About (the PC's name), Clipboard, Storage,
 //! Nearby sharing, For developers.
 
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use windows_sys::Win32::System::SystemInformation::{
@@ -51,6 +51,16 @@ pub struct System {
     /// characters, for apps that opt in). Machine-wide (HKLM): needs vindu
     /// to run as administrator.
     pub enable_long_paths: Option<bool>,
+    /// The Home page in the Settings app. Edits the user's Settings page
+    /// visibility policy, keeping any other pages listed there. Needs admin.
+    pub show_settings_home: Option<bool>,
+    /// Hyper-V, with its management tools (System > Optional features). Not
+    /// on the Home edition. Needs admin. Takes effect after a restart.
+    pub enable_hyper_v: Option<bool>,
+    /// Windows Sandbox: a throwaway desktop in a window (System > Optional
+    /// features). Not on the Home edition. Needs admin. Takes effect after a
+    /// restart.
+    pub enable_sandbox: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -84,6 +94,21 @@ pub enum Sudo {
 }
 
 pub fn resources(system: &System, out: &mut Resources) -> Result<()> {
+    if let Some(on) = system.show_settings_home {
+        out.push(Box::new(PageVisibility {
+            page: "home",
+            shown: on,
+        }));
+    }
+    for (on, name) in [
+        (system.enable_hyper_v, "Microsoft-Hyper-V-All"),
+        (system.enable_sandbox, "Containers-DisposableClientVM"),
+    ] {
+        if let Some(on) = on {
+            out.push(Box::new(crate::features::Feature { name, on }));
+        }
+    }
+
     if let Some(name) = &system.computer_name {
         check_computer_name(name)?;
         out.push(Box::new(ComputerName { name: name.clone() }));
@@ -269,8 +294,87 @@ fn cleanup_days(
     Ok(())
 }
 
+/// One page in the user's Settings page visibility policy
+/// (`hide:a;b` or `showonly:a;b`), leaving other pages alone.
+struct PageVisibility {
+    page: &'static str,
+    shown: bool,
+}
+
+const VISIBILITY_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
+const VISIBILITY: &str = "SettingsPageVisibility";
+
+impl PageVisibility {
+    fn read() -> Option<String> {
+        let key = windows_registry::CURRENT_USER.open(VISIBILITY_KEY).ok()?;
+        key.get_string(VISIBILITY).ok().filter(|v| !v.is_empty())
+    }
+
+    /// The value with this page shown or hidden, or `None` for no value.
+    fn updated(&self, current: Option<&str>) -> Result<Option<String>> {
+        let current = current.unwrap_or("");
+        let (mode, list) = current.split_once(':').unwrap_or(("hide", ""));
+        let mut pages: Vec<&str> = list.split(';').filter(|p| !p.is_empty()).collect();
+        let listed = pages.iter().any(|p| p.eq_ignore_ascii_case(self.page));
+        let want_listed = match mode.to_ascii_lowercase().as_str() {
+            "hide" => !self.shown,
+            "showonly" => self.shown,
+            _ => bail!("unknown {VISIBILITY} value \"{current}\""),
+        };
+        if want_listed && !listed {
+            pages.push(self.page);
+        } else if !want_listed {
+            pages.retain(|p| !p.eq_ignore_ascii_case(self.page));
+        }
+        if pages.is_empty() {
+            if mode.eq_ignore_ascii_case("showonly") {
+                bail!("{VISIBILITY} would show no pages at all");
+            }
+            return Ok(None);
+        }
+        Ok(Some(format!("{mode}:{}", pages.join(";"))))
+    }
+}
+
+impl Resource for PageVisibility {
+    fn label(&self) -> String {
+        format!("registry HKCU\\{VISIBILITY_KEY}\\{VISIBILITY}")
+    }
+
+    fn check(&self, _ctx: &mut Context) -> Result<Status> {
+        let current = Self::read();
+        let wanted = self.updated(current.as_deref())?;
+        let show = |v: Option<String>| v.map_or("(not set)".to_string(), |v| format!("\"{v}\""));
+        Ok(if wanted == current {
+            Status::Ok
+        } else {
+            Status::Change {
+                from: current.map(|c| format!("\"{c}\"")),
+                to: show(wanted),
+            }
+        })
+    }
+
+    fn apply(&self, _ctx: &mut Context) -> Result<()> {
+        let key = windows_registry::CURRENT_USER
+            .create(VISIBILITY_KEY)
+            .context("could not open the Explorer policies key")?;
+        match self.updated(Self::read().as_deref())? {
+            Some(value) => key.set_string(VISIBILITY, value)?,
+            None => key.remove_value(VISIBILITY)?,
+        }
+        Ok(())
+    }
+
+    fn needs_admin(&self) -> bool {
+        // Users can only read their own policy keys.
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::PageVisibility;
     use crate::config::Config;
 
     #[test]
@@ -324,5 +428,38 @@ settings:
         let mut out = Vec::new();
         let err = super::resources(&config.settings.system.unwrap(), &mut out).unwrap_err();
         assert!(err.to_string().contains("storageSenseRecycleBinDays"));
+    }
+
+    #[test]
+    fn edits_page_visibility() {
+        let hide = PageVisibility {
+            page: "home",
+            shown: false,
+        };
+        let show = PageVisibility {
+            page: "home",
+            shown: true,
+        };
+        assert_eq!(hide.updated(None).unwrap().as_deref(), Some("hide:home"));
+        assert_eq!(
+            hide.updated(Some("hide:about")).unwrap().as_deref(),
+            Some("hide:about;home")
+        );
+        assert_eq!(
+            hide.updated(Some("hide:Home")).unwrap().as_deref(),
+            Some("hide:Home")
+        );
+        assert_eq!(show.updated(Some("hide:home")).unwrap(), None);
+        assert_eq!(
+            show.updated(Some("hide:home;about")).unwrap().as_deref(),
+            Some("hide:about")
+        );
+        assert_eq!(
+            hide.updated(Some("showonly:home;about"))
+                .unwrap()
+                .as_deref(),
+            Some("showonly:about")
+        );
+        assert!(hide.updated(Some("showonly:home")).is_err());
     }
 }

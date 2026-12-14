@@ -6,6 +6,7 @@
 //! lines to its `resources`.
 
 pub mod accessibility;
+pub mod ai;
 pub mod desktop;
 pub mod explorer;
 pub mod gaming;
@@ -54,6 +55,9 @@ pub const RESTART: Effect = Effect::Note("Some changes take effect after Windows
 pub struct Settings {
     /// Accessibility: visual effects, keyboard helpers and text size.
     pub accessibility: Option<accessibility::Accessibility>,
+    /// AI features: Recall, Click to Do, Copilot, and AI in Notepad and
+    /// Paint.
+    pub ai: Option<ai::Ai>,
     /// Desktop icons and desktop behavior.
     pub desktop: Option<desktop::Desktop>,
     /// File Explorer settings (Folder Options).
@@ -235,6 +239,7 @@ fn area_resources(settings: &Settings, out: &mut Resources) -> Result<()> {
     }
     area!(
         accessibility,
+        ai,
         desktop,
         explorer,
         gaming,

@@ -5,7 +5,7 @@ use anyhow::{Context as _, Result, bail};
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use super::{Resources, dword, flag, string};
+use super::{Resources, dword, flag, policy, string};
 use crate::resource::{Context, Effect, Resource, Status};
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
@@ -38,6 +38,16 @@ pub struct Personalization {
     /// Lock screen > "Get fun facts, tips, tricks, and more on your lock
     /// screen".
     pub show_lock_screen_tips: Option<bool>,
+    /// Windows Spotlight as a background choice. `false` sets a user policy
+    /// that removes it. Needs admin.
+    pub enable_desktop_spotlight: Option<bool>,
+    /// The lock screen before the sign-in screen. `false` sets a policy that
+    /// Windows honors on the Enterprise and Education editions.
+    /// Machine-wide: needs admin.
+    pub enable_lock_screen: Option<bool>,
+    /// The blurred (acrylic) background of the sign-in screen. Machine-wide:
+    /// needs admin.
+    pub blur_sign_in_background: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -65,6 +75,37 @@ const DESKTOP: &str = r"Control Panel\Desktop";
 const CONTENT: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
 
 pub fn resources(p: &Personalization, out: &mut Resources) -> Result<()> {
+    if let Some(on) = p.enable_desktop_spotlight {
+        policy(
+            out,
+            on,
+            r"HKCU\Software\Policies\Microsoft\Windows\CloudContent",
+            "DisableSpotlightCollectionOnDesktop",
+            1,
+            &[],
+        )?;
+    }
+    if let Some(on) = p.enable_lock_screen {
+        policy(
+            out,
+            on,
+            r"HKLM\SOFTWARE\Policies\Microsoft\Windows\Personalization",
+            "NoLockScreen",
+            1,
+            &[],
+        )?;
+    }
+    if let Some(on) = p.blur_sign_in_background {
+        policy(
+            out,
+            on,
+            r"HKLM\SOFTWARE\Policies\Microsoft\Windows\System",
+            "DisableAcrylicBackgroundOnLogon",
+            1,
+            &[],
+        )?;
+    }
+
     let colors = [Effect::SettingChange("ImmersiveColorSet")];
     let light = |mode| flag(mode == Mode::Light);
 
