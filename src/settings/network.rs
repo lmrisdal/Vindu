@@ -16,48 +16,68 @@ use super::Resources;
 use adapter::{DnsServers, Metered};
 use profiles::{Category, NetworkProfile};
 use proxy::{BypassLocal, Flag, ProxyExceptions, ProxyFlag, ProxyText, Text};
-use sharing::{Group, Profile, Sharing};
+use sharing::{Group, Profile, Sharing as SharingGroup};
 
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Network {
-    /// Proxy: "Automatically detect settings". Windows default: `true`.
-    pub auto_detect_proxy: Option<bool>,
-    /// Proxy: "Use setup script". Windows default: `false`.
-    pub use_setup_script: Option<bool>,
-    /// Proxy: the setup script's "Script address", e.g.
-    /// `http://wpad.example.com/proxy.pac`.
-    pub setup_script_address: Option<String>,
-    /// Proxy: "Use a proxy server". Windows default: `false`.
-    pub use_proxy_server: Option<bool>,
-    /// Proxy: the proxy server as `host:port`, e.g. `proxy.example.com:8080`.
-    pub proxy_server: Option<String>,
-    /// Proxy: "Use the proxy server except for addresses that start with the
-    /// following entries", one entry per item, e.g. `*.example.com`.
-    pub proxy_exceptions: Option<Vec<String>>,
-    /// Proxy: "Don't use the proxy server for local (intranet) addresses".
-    /// Windows default: `false`.
-    pub bypass_proxy_for_local: Option<bool>,
+    /// Proxy: automatic setup through a script, or a proxy server.
+    pub proxy: Option<Proxy>,
+    /// Advanced sharing settings: network discovery and file and printer
+    /// sharing, for private and for public networks. Needs admin.
+    pub sharing: Option<Sharing>,
     /// Settings for network adapters, keyed by the adapter's name as in
     /// Settings > Network & internet > Advanced network settings (e.g.
     /// `Ethernet`, `Wi-Fi`).
     pub adapters: Option<BTreeMap<String, AdapterOptions>>,
-    /// Advanced sharing settings > Private networks: "Network discovery"
-    /// (this PC can see and be seen by other devices). Needs admin.
-    /// Windows default: `true`.
-    pub network_discovery_on_private: Option<bool>,
-    /// Advanced sharing settings > Private networks: "File and printer
-    /// sharing". Needs admin. Windows default: `false`.
-    pub file_and_printer_sharing_on_private: Option<bool>,
-    /// Advanced sharing settings > Public networks: "Network discovery".
-    /// Needs admin. Windows default: `false`.
-    pub network_discovery_on_public: Option<bool>,
-    /// Advanced sharing settings > Public networks: "File and printer
-    /// sharing". Needs admin. Windows default: `false`.
-    pub file_and_printer_sharing_on_public: Option<bool>,
     /// Settings for networks Windows remembers, keyed by the name it shows
     /// for them: the Wi-Fi name, or e.g. `Network 2` for a wired network.
     pub networks: Option<BTreeMap<String, NetworkOptions>>,
+}
+
+/// Settings > Network & internet > Proxy.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Proxy {
+    /// "Automatically detect settings". Windows default: `true`.
+    pub auto_detect: Option<bool>,
+    /// "Use setup script". Windows default: `false`.
+    pub use_setup_script: Option<bool>,
+    /// The setup script's "Script address", e.g.
+    /// `http://wpad.example.com/proxy.pac`.
+    pub setup_script_address: Option<String>,
+    /// "Use a proxy server". Windows default: `false`.
+    pub use_proxy_server: Option<bool>,
+    /// The proxy server as `host:port`, e.g. `proxy.example.com:8080`.
+    pub server: Option<String>,
+    /// "Use the proxy server except for addresses that start with the
+    /// following entries", one entry per item, e.g. `*.example.com`.
+    pub exceptions: Option<Vec<String>>,
+    /// "Don't use the proxy server for local (intranet) addresses".
+    /// Windows default: `false`.
+    pub bypass_for_local: Option<bool>,
+}
+
+/// Advanced sharing settings, one section per network profile.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Sharing {
+    /// Private networks.
+    pub private: Option<SharingOptions>,
+    /// Public networks.
+    pub public: Option<SharingOptions>,
+}
+
+/// One network profile's section in Advanced sharing settings.
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct SharingOptions {
+    /// "Network discovery": this PC can see and be seen by other devices.
+    /// Needs admin. Windows default: `true` on private networks, `false`
+    /// on public ones.
+    pub network_discovery: Option<bool>,
+    /// "File and printer sharing". Needs admin. Windows default: `false`.
+    pub file_and_printer_sharing: Option<bool>,
 }
 
 /// One adapter's own settings (its page under Ethernet).
@@ -103,67 +123,27 @@ pub enum Automatic {
 }
 
 pub fn resources(network: &Network, out: &mut Resources) -> Result<()> {
-    for (on, flag) in [
-        (network.auto_detect_proxy, Flag::AutoDetect),
-        (network.use_setup_script, Flag::SetupScript),
-        (network.use_proxy_server, Flag::ProxyServer),
-    ] {
-        if let Some(on) = on {
-            out.push(Box::new(ProxyFlag { flag, on }));
-        }
+    if let Some(proxy) = &network.proxy {
+        proxy_resources(proxy, out)?;
     }
-    for (value, text) in [
-        (&network.setup_script_address, Text::ScriptAddress),
-        (&network.proxy_server, Text::Server),
+    let sharing = network.sharing.as_ref();
+    for (options, profile) in [
+        (sharing.and_then(|s| s.private.as_ref()), Profile::Private),
+        (sharing.and_then(|s| s.public.as_ref()), Profile::Public),
     ] {
-        if let Some(value) = value {
-            out.push(Box::new(ProxyText {
-                text,
-                value: value.trim().to_string(),
-            }));
-        }
-    }
-    if let Some(entries) = &network.proxy_exceptions {
-        for entry in entries {
-            if entry.trim().is_empty() || entry.contains(';') {
-                bail!(
-                    "settings.network.proxyExceptions: \"{entry}\" must be one non-empty entry, without \";\""
-                );
+        let Some(options) = options else {
+            continue;
+        };
+        for (on, group) in [
+            (options.network_discovery, Group::NetworkDiscovery),
+            (
+                options.file_and_printer_sharing,
+                Group::FileAndPrinterSharing,
+            ),
+        ] {
+            if let Some(on) = on {
+                out.push(Box::new(SharingGroup { group, profile, on }));
             }
-            if entry.trim().eq_ignore_ascii_case("<local>") {
-                bail!("settings.network.proxyExceptions: use bypassProxyForLocal for <local>");
-            }
-        }
-        let entries = entries.iter().map(|e| e.trim().to_string()).collect();
-        out.push(Box::new(ProxyExceptions(entries)));
-    }
-    if let Some(on) = network.bypass_proxy_for_local {
-        out.push(Box::new(BypassLocal(on)));
-    }
-    for (on, group, profile) in [
-        (
-            network.network_discovery_on_private,
-            Group::NetworkDiscovery,
-            Profile::Private,
-        ),
-        (
-            network.file_and_printer_sharing_on_private,
-            Group::FileAndPrinterSharing,
-            Profile::Private,
-        ),
-        (
-            network.network_discovery_on_public,
-            Group::NetworkDiscovery,
-            Profile::Public,
-        ),
-        (
-            network.file_and_printer_sharing_on_public,
-            Group::FileAndPrinterSharing,
-            Profile::Public,
-        ),
-    ] {
-        if let Some(on) = on {
-            out.push(Box::new(Sharing { group, profile, on }));
         }
     }
     for (name, options) in network.networks.iter().flatten() {
@@ -202,6 +182,47 @@ pub fn resources(network: &Network, out: &mut Resources) -> Result<()> {
     Ok(())
 }
 
+fn proxy_resources(proxy: &Proxy, out: &mut Resources) -> Result<()> {
+    for (on, flag) in [
+        (proxy.auto_detect, Flag::AutoDetect),
+        (proxy.use_setup_script, Flag::SetupScript),
+        (proxy.use_proxy_server, Flag::ProxyServer),
+    ] {
+        if let Some(on) = on {
+            out.push(Box::new(ProxyFlag { flag, on }));
+        }
+    }
+    for (value, text) in [
+        (&proxy.setup_script_address, Text::ScriptAddress),
+        (&proxy.server, Text::Server),
+    ] {
+        if let Some(value) = value {
+            out.push(Box::new(ProxyText {
+                text,
+                value: value.trim().to_string(),
+            }));
+        }
+    }
+    if let Some(entries) = &proxy.exceptions {
+        for entry in entries {
+            if entry.trim().is_empty() || entry.contains(';') {
+                bail!(
+                    "settings.network.proxy.exceptions: \"{entry}\" must be one non-empty entry, without \";\""
+                );
+            }
+            if entry.trim().eq_ignore_ascii_case("<local>") {
+                bail!("settings.network.proxy.exceptions: use bypassForLocal for <local>");
+            }
+        }
+        let entries = entries.iter().map(|e| e.trim().to_string()).collect();
+        out.push(Box::new(ProxyExceptions(entries)));
+    }
+    if let Some(on) = proxy.bypass_for_local {
+        out.push(Box::new(BypassLocal(on)));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -215,14 +236,15 @@ mod tests {
     #[test]
     fn parses_proxy_options() {
         let n = parse(
-            "    autoDetectProxy: false\n    useSetupScript: true\n    \
-             setupScriptAddress: http://wpad/proxy.pac\n    useProxyServer: true\n    \
-             proxyServer: proxy:8080\n    proxyExceptions: [\"*.corp\", \"10.*\"]\n    \
-             bypassProxyForLocal: true\n",
+            "    proxy:\n      autoDetect: false\n      useSetupScript: true\n      \
+             setupScriptAddress: http://wpad/proxy.pac\n      useProxyServer: true\n      \
+             server: proxy:8080\n      exceptions: [\"*.corp\", \"10.*\"]\n      \
+             bypassForLocal: true\n",
         )
         .unwrap();
-        assert_eq!(n.proxy_server.as_deref(), Some("proxy:8080"));
-        assert_eq!(n.proxy_exceptions.as_ref().map(Vec::len), Some(2));
+        let proxy = n.proxy.as_ref().unwrap();
+        assert_eq!(proxy.server.as_deref(), Some("proxy:8080"));
+        assert_eq!(proxy.exceptions.as_ref().map(Vec::len), Some(2));
         let mut out = Resources::new();
         resources(&n, &mut out).unwrap();
         assert_eq!(out.len(), 7);
@@ -257,8 +279,8 @@ mod tests {
     #[test]
     fn parses_sharing_options() {
         let n = parse(
-            "    networkDiscoveryOnPrivate: true\n    fileAndPrinterSharingOnPrivate: true\n    \
-             networkDiscoveryOnPublic: false\n    fileAndPrinterSharingOnPublic: false\n",
+            "    sharing:\n      private: { networkDiscovery: true, fileAndPrinterSharing: true }\n      \
+             public:\n        networkDiscovery: false\n        fileAndPrinterSharing: false\n",
         )
         .unwrap();
         let mut out = Resources::new();
@@ -284,7 +306,7 @@ mod tests {
     #[test]
     fn rejects_invalid_exceptions() {
         for bad in ["[\"a;b\"]", "[\"\"]", "[\"<local>\"]"] {
-            let n = parse(&format!("    proxyExceptions: {bad}\n")).unwrap();
+            let n = parse(&format!("    proxy: {{ exceptions: {bad} }}\n")).unwrap();
             assert!(resources(&n, &mut Resources::new()).is_err(), "{bad}");
         }
     }

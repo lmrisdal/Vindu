@@ -267,17 +267,21 @@ settings:
     taskbarShowsWindowsFrom: onlyThisDesktop # onlyThisDesktop or allDesktops; default: onlyThisDesktop
     altTabShowsWindowsFrom: onlyThisDesktop # same choices; default: onlyThisDesktop
   network:
-    autoDetectProxy: true # default: true
-    useSetupScript: false # default: false
-    setupScriptAddress: http://wpad.example.com/proxy.pac
-    useProxyServer: false # default: false
-    proxyServer: proxy.example.com:8080 # host:port
-    proxyExceptions: ["*.example.com", "10.*"] # addresses that skip the proxy
-    bypassProxyForLocal: false # default: false
-    networkDiscoveryOnPrivate: true # needs admin; default: true
-    fileAndPrinterSharingOnPrivate: false # needs admin; default: false
-    networkDiscoveryOnPublic: false # needs admin; default: false
-    fileAndPrinterSharingOnPublic: false # needs admin; default: false
+    proxy:
+      autoDetect: true # default: true
+      useSetupScript: false # default: false
+      setupScriptAddress: http://wpad.example.com/proxy.pac
+      useProxyServer: false # default: false
+      server: proxy.example.com:8080 # host:port
+      exceptions: ["*.example.com", "10.*"] # addresses that skip the proxy
+      bypassForLocal: false # default: false
+    sharing: # Advanced sharing settings; needs admin
+      private:
+        networkDiscovery: true # default: true
+        fileAndPrinterSharing: false # default: false
+      public:
+        networkDiscovery: false # default: false
+        fileAndPrinterSharing: false # default: false
     adapters: # by adapter name, as in Advanced network settings
       Ethernet:
         metered: false # wired; needs admin; default: false

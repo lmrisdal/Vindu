@@ -1972,48 +1972,6 @@
             "$ref": "#/$defs/AdapterOptions"
           }
         },
-        "autoDetectProxy": {
-          "description": "Proxy: \"Automatically detect settings\". Windows default: `true`.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "bypassProxyForLocal": {
-          "description": "Proxy: \"Don't use the proxy server for local (intranet) addresses\".\nWindows default: `false`.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "fileAndPrinterSharingOnPrivate": {
-          "description": "Advanced sharing settings > Private networks: \"File and printer\nsharing\". Needs admin. Windows default: `false`.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "fileAndPrinterSharingOnPublic": {
-          "description": "Advanced sharing settings > Public networks: \"File and printer\nsharing\". Needs admin. Windows default: `false`.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "networkDiscoveryOnPrivate": {
-          "description": "Advanced sharing settings > Private networks: \"Network discovery\"\n(this PC can see and be seen by other devices). Needs admin.\nWindows default: `true`.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "networkDiscoveryOnPublic": {
-          "description": "Advanced sharing settings > Public networks: \"Network discovery\".\nNeeds admin. Windows default: `false`.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
         "networks": {
           "description": "Settings for networks Windows remembers, keyed by the name it shows\nfor them: the Wi-Fi name, or e.g. `Network 2` for a wired network.",
           "type": [
@@ -2024,42 +1982,26 @@
             "$ref": "#/$defs/NetworkOptions"
           }
         },
-        "proxyExceptions": {
-          "description": "Proxy: \"Use the proxy server except for addresses that start with the\nfollowing entries\", one entry per item, e.g. `*.example.com`.",
-          "type": [
-            "array",
-            "null"
-          ],
-          "items": {
-            "type": "string"
-          }
-        },
-        "proxyServer": {
-          "description": "Proxy: the proxy server as `host:port`, e.g. `proxy.example.com:8080`.",
-          "type": [
-            "string",
-            "null"
+        "proxy": {
+          "description": "Proxy: automatic setup through a script, or a proxy server.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Proxy"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
-        "setupScriptAddress": {
-          "description": "Proxy: the setup script's \"Script address\", e.g.\n`http://wpad.example.com/proxy.pac`.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "useProxyServer": {
-          "description": "Proxy: \"Use a proxy server\". Windows default: `false`.",
-          "type": [
-            "boolean",
-            "null"
-          ]
-        },
-        "useSetupScript": {
-          "description": "Proxy: \"Use setup script\". Windows default: `false`.",
-          "type": [
-            "boolean",
-            "null"
+        "sharing": {
+          "description": "Advanced sharing settings: network discovery and file and printer\nsharing, for private and for public networks. Needs admin.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sharing"
+            },
+            {
+              "type": "null"
+            }
           ]
         }
       },
@@ -2915,6 +2857,65 @@
         }
       }
     },
+    "Proxy": {
+      "description": "Settings > Network & internet > Proxy.",
+      "type": "object",
+      "properties": {
+        "autoDetect": {
+          "description": "\"Automatically detect settings\". Windows default: `true`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "bypassForLocal": {
+          "description": "\"Don't use the proxy server for local (intranet) addresses\".\nWindows default: `false`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "exceptions": {
+          "description": "\"Use the proxy server except for addresses that start with the\nfollowing entries\", one entry per item, e.g. `*.example.com`.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
+        "server": {
+          "description": "The proxy server as `host:port`, e.g. `proxy.example.com:8080`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "setupScriptAddress": {
+          "description": "The setup script's \"Script address\", e.g.\n`http://wpad.example.com/proxy.pac`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "useProxyServer": {
+          "description": "\"Use a proxy server\". Windows default: `false`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "useSetupScript": {
+          "description": "\"Use setup script\". Windows default: `false`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "Region": {
       "type": "object",
       "properties": {
@@ -3480,6 +3481,56 @@
             {
               "type": "null"
             }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Sharing": {
+      "description": "Advanced sharing settings, one section per network profile.",
+      "type": "object",
+      "properties": {
+        "private": {
+          "description": "Private networks.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SharingOptions"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "public": {
+          "description": "Public networks.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SharingOptions"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "SharingOptions": {
+      "description": "One network profile's section in Advanced sharing settings.",
+      "type": "object",
+      "properties": {
+        "fileAndPrinterSharing": {
+          "description": "\"File and printer sharing\". Needs admin. Windows default: `false`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "networkDiscovery": {
+          "description": "\"Network discovery\": this PC can see and be seen by other devices.\nNeeds admin. Windows default: `true` on private networks, `false`\non public ones.",
+          "type": [
+            "boolean",
+            "null"
           ]
         }
       },

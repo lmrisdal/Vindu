@@ -130,10 +130,19 @@ function exampleBlock(path) {
     .reduceRight((inner, key, i) => `${"  ".repeat(i)}${key}:\n${inner}`, body.replace(/^/gm, "  ".repeat(path.length - 1)));
 }
 
+/** The definition behind a group of options (a property with options of its
+ * own, e.g. `settings.network.proxy`), or null. */
+function group(prop) {
+  const def = deref(nonNull(prop));
+  return def?.properties && !def.additionalProperties ? def : null;
+}
+
 /** One `###` section per property of a definition, in the example config's
  * order (which follows the Windows Settings pages), then the rest. `see`
- * replaces the example for properties documented in their own section. */
-function options(def, examplePath, see = {}) {
+ * replaces the example for properties documented in their own section. A
+ * group of options is followed by a section per option in it, named
+ * `<group>.<option>`. */
+function options(def, examplePath, see = {}, prefix = "") {
   const props = deref(def).properties ?? {};
   const parent = examplePath.length ? exampleNode(examplePath) : undefined;
   const order = isMap(parent) ? parent.items.map((p) => String(p.key)) : [];
@@ -141,8 +150,15 @@ function options(def, examplePath, see = {}) {
   return Object.entries(props)
     .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
     .map(([name, prop]) => {
+      const inner = see[name] ? null : group(prop);
+      if (inner) {
+        const lines = [`### \`${prefix}${name}\``, ""];
+        if (prop.description) lines.push(inline(prop.description), "");
+        lines.push(`- **Type:** options, listed below as \`${prefix}${name}.<option>\``);
+        return [lines.join("\n"), options(inner, [...examplePath, name], {}, `${prefix}${name}.`)].join("\n\n");
+      }
       const node = see[name] ? undefined : exampleNode([...examplePath, name]);
-      const lines = [`### \`${name}\``, ""];
+      const lines = [`### \`${prefix}${name}\``, ""];
       if (prop.description) lines.push(inline(prop.description), "");
       const list = choiceList(prop);
       lines.push(`- **Type:** ${typeText(prop)}`);

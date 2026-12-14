@@ -112,83 +112,89 @@ pub fn resources(settings: &Settings, out: &mut Resources) -> Result<()> {
         if area == "gaming" {
             gaming::effective(&mut options);
         }
-        for (option, value) in &options {
-            let Some(option) = option.as_str() else {
-                continue;
-            };
-            if value.is_null() {
-                continue;
-            }
-            // A map of named things (e.g. one entry per network adapter) is
-            // shown one entry at a time, as `settings.<area>.<option>.<name>`,
-            // and an entry with options of its own one option at a time, as
-            // `settings.<area>.<option>.<name>.<field>`.
-            let defs = &schema["$defs"];
-            let items = find_property(defs, &schema["properties"][area])
-                .map(|s| &s["properties"][option]["additionalProperties"])
-                .filter(|s| s.is_object());
-            if let (Some(items), Value::Mapping(entries)) = (items, value) {
-                for (name, entry) in entries {
-                    let Some(name) = name.as_str() else {
-                        continue;
-                    };
-                    let fields = match (find_property(defs, items), entry) {
-                        (Some(_), Value::Mapping(fields)) => fields
-                            .iter()
-                            .filter(|(_, v)| !v.is_null())
-                            .filter_map(|(f, v)| Some((Some(f.as_str()?.to_string()), v)))
-                            .collect(),
-                        _ => vec![(None, entry)],
-                    };
-                    for (field, value) in fields {
-                        let candidates = match &field {
-                            Some(field) => option_values(schema, items, field),
-                            None => {
-                                let mut out = Vec::new();
-                                collect_values(defs, items, &mut out);
-                                out.into_iter()
-                                    .filter_map(|v| serde_norway::to_value(v).ok())
-                                    .collect()
-                            }
-                        };
-                        let label = match &field {
-                            Some(field) => format!("settings.{area}.{option}.{name}.{field}"),
-                            None => format!("settings.{area}.{option}.{name}"),
-                        };
-                        let (area, option, name) =
-                            (area.to_string(), option.to_string(), name.to_string());
-                        out.push(Box::new(Setting::new(
-                            label,
-                            value.clone(),
-                            candidates,
-                            Box::new(move |value| {
-                                let value = match &field {
-                                    Some(field) => {
-                                        let mut fields = Mapping::new();
-                                        fields.insert(field.as_str().into(), value.clone());
-                                        Value::Mapping(fields)
-                                    }
-                                    None => value.clone(),
-                                };
-                                let mut entries = Mapping::new();
-                                entries.insert(name.as_str().into(), value);
-                                option_resources(&area, &option, &Value::Mapping(entries))
-                            }),
-                        )?));
+        let Some(container) = find_property(&schema["$defs"], &schema["properties"][area]) else {
+            continue;
+        };
+        push_options(out, area, &[], container, &options)?;
+    }
+    Ok(())
+}
+
+/// Adds one `Setting` per option in `options`, the part of `area` at `path`
+/// whose schema is `container`. A group of options (e.g.
+/// `settings.network.proxy`) is shown one option at a time, as
+/// `settings.<area>.<group>.<option>`; so is a map of named things (e.g. one
+/// entry per network adapter), as `settings.<area>.<option>.<name>`, and an
+/// entry with options of its own, as `settings.<area>.<option>.<name>.<field>`.
+fn push_options(
+    out: &mut Resources,
+    area: &str,
+    path: &[String],
+    container: &serde_json::Value,
+    options: &Mapping,
+) -> Result<()> {
+    let defs = &schema()["$defs"];
+    for (option, value) in options {
+        let Some(option) = option.as_str() else {
+            continue;
+        };
+        if value.is_null() {
+            continue;
+        }
+        let property = &container["properties"][option];
+        let mut path = path.to_vec();
+        path.push(option.to_string());
+        let items = &property["additionalProperties"];
+        if let (true, Value::Mapping(entries)) = (items.is_object(), value) {
+            for (name, entry) in entries {
+                let Some(name) = name.as_str() else {
+                    continue;
+                };
+                let mut path = path.clone();
+                path.push(name.to_string());
+                match (find_property(defs, items), entry) {
+                    (Some(fields), Value::Mapping(entry)) => {
+                        push_options(out, area, &path, fields, entry)?;
+                    }
+                    _ => {
+                        let mut candidates = Vec::new();
+                        collect_values(defs, items, &mut candidates);
+                        let candidates = candidates
+                            .into_iter()
+                            .filter_map(|v| serde_norway::to_value(v).ok())
+                            .collect();
+                        push_option(out, area, path, entry, candidates)?;
                     }
                 }
-                continue;
             }
-            let candidates = option_values(schema, &schema["properties"][area], option);
-            let (area, option) = (area.to_string(), option.to_string());
-            out.push(Box::new(Setting::new(
-                format!("settings.{area}.{option}"),
-                value.clone(),
-                candidates,
-                Box::new(move |value| option_resources(&area, &option, value)),
-            )?));
+            continue;
         }
+        if let (Some(group), Value::Mapping(inner)) = (find_property(defs, property), value) {
+            push_options(out, area, &path, group, inner)?;
+            continue;
+        }
+        let candidates = option_values(schema(), container, option);
+        push_option(out, area, path, value, candidates)?;
     }
+    Ok(())
+}
+
+/// Adds the `Setting` for the option at `path` in `area`.
+fn push_option(
+    out: &mut Resources,
+    area: &str,
+    path: Vec<String>,
+    value: &Value,
+    candidates: Vec<Value>,
+) -> Result<()> {
+    let label = format!("settings.{area}.{}", path.join("."));
+    let area = area.to_string();
+    out.push(Box::new(Setting::new(
+        label,
+        value.clone(),
+        candidates,
+        Box::new(move |value| option_resources(&area, &path, value)),
+    )?));
     Ok(())
 }
 
@@ -198,13 +204,16 @@ fn schema() -> &'static serde_json::Value {
     SCHEMA.get_or_init(|| schemars::schema_for!(Settings).to_value())
 }
 
-/// The resources for `settings.<area>.<option>: <value>` on its own.
-fn option_resources(area: &str, option: &str, value: &Value) -> Result<Resources> {
-    let mut options = Mapping::new();
-    options.insert(option.into(), value.clone());
-    let mut areas = Mapping::new();
-    areas.insert(area.into(), Value::Mapping(options));
-    let settings: Settings = serde_norway::from_value(Value::Mapping(areas))?;
+/// The resources for `area` with only the option at `path` (its group or
+/// map entry, then its name) set to `value`.
+fn option_resources(area: &str, path: &[String], value: &Value) -> Result<Resources> {
+    let mut value = value.clone();
+    for key in path.iter().rev().chain([&area.to_string()]) {
+        let mut parent = Mapping::new();
+        parent.insert(key.as_str().into(), value);
+        value = Value::Mapping(parent);
+    }
+    let settings: Settings = serde_norway::from_value(value)?;
     let mut out = Resources::new();
     area_resources(&settings, &mut out)?;
     Ok(out)
@@ -372,28 +381,47 @@ pub fn capture(only: Option<&str>, ctx: &mut Context) -> Result<Mapping> {
         let Some(options) = find_property(&schema["$defs"], container) else {
             continue;
         };
-        let mut values = Mapping::new();
-        for option in options["properties"]
-            .as_object()
-            .into_iter()
-            .flatten()
-            .map(|(k, _)| k)
-        {
-            let path = format!("settings.{area}.{option}");
-            let value = crate::progress::spin(&format!("reading {path}"), || {
-                capture_option(schema, container, option, ctx, &|value| {
-                    option_resources(area, option, value)
-                })
-            });
-            if let Some(value) = value {
-                values.insert(option.as_str().into(), value);
-            }
-        }
+        let values = capture_options(area, &[], options, ctx);
         if !values.is_empty() {
             out.insert(area.as_str().into(), Value::Mapping(values));
         }
     }
     Ok(out)
+}
+
+/// The current value of every option in the part of `area` at `path`, whose
+/// schema is `container`, going into groups of options.
+fn capture_options(
+    area: &str,
+    path: &[String],
+    container: &serde_json::Value,
+    ctx: &mut Context,
+) -> Mapping {
+    let schema = schema();
+    let defs = &schema["$defs"];
+    let mut values = Mapping::new();
+    for (option, property) in container["properties"].as_object().into_iter().flatten() {
+        let mut path = path.to_vec();
+        path.push(option.clone());
+        let value = match find_property(defs, property) {
+            Some(group) if !property["additionalProperties"].is_object() => {
+                let inner = capture_options(area, &path, group, ctx);
+                (!inner.is_empty()).then_some(Value::Mapping(inner))
+            }
+            _ => {
+                let label = format!("settings.{area}.{}", path.join("."));
+                crate::progress::spin(&format!("reading {label}"), || {
+                    capture_option(schema, container, option, ctx, &|value| {
+                        option_resources(area, &path, value)
+                    })
+                })
+            }
+        };
+        if let Some(value) = value {
+            values.insert(option.clone().into(), value);
+        }
+    }
+    values
 }
 
 /// An option's current value: the first value it can take whose resources
@@ -807,6 +835,27 @@ mod tests {
         assert_eq!(
             labels,
             ["settings.mouse.acceleration", "settings.mouse.pointerSpeed"]
+        );
+    }
+
+    #[test]
+    fn one_resource_per_option_in_groups_and_maps() {
+        let config = crate::config::Config::parse(
+            "settings:\n  network:\n    proxy: { autoDetect: false }\n    \
+             sharing: { public: { networkDiscovery: false } }\n    \
+             adapters: { Ethernet: { metered: true } }\n",
+        )
+        .unwrap();
+        let mut out = Resources::new();
+        resources(&config.settings, &mut out).unwrap();
+        let labels: Vec<_> = out.iter().map(|r| r.label()).collect();
+        assert_eq!(
+            labels,
+            [
+                "settings.network.proxy.autoDetect",
+                "settings.network.sharing.public.networkDiscovery",
+                "settings.network.adapters.Ethernet.metered",
+            ]
         );
     }
 }
