@@ -108,7 +108,11 @@ pub fn resources(settings: &Settings, out: &mut Resources) -> Result<()> {
         let (Some(area), Value::Mapping(options)) = (area.as_str(), options) else {
             continue;
         };
-        for (option, value) in options {
+        let mut options = options.clone();
+        if area == "gaming" {
+            gaming::effective(&mut options);
+        }
+        for (option, value) in &options {
             let Some(option) = option.as_str() else {
                 continue;
             };

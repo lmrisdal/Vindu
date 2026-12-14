@@ -14,7 +14,8 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
 use windows::Win32::System::TaskScheduler::{
-    ITaskFolder, ITaskService, TASK_CREATE_OR_UPDATE, TASK_LOGON_INTERACTIVE_TOKEN, TaskScheduler,
+    ITaskFolder, ITaskService, TASK_CREATE_OR_UPDATE, TASK_LOGON_INTERACTIVE_TOKEN,
+    TASK_LOGON_SERVICE_ACCOUNT, TaskScheduler,
 };
 use windows::Win32::System::Variant::VARIANT;
 use windows::core::{BSTR, HRESULT};
@@ -376,6 +377,15 @@ fn not_found(err: &windows::core::Error) -> bool {
     matches!(err.code(), FILE_NOT_FOUND | PATH_NOT_FOUND)
 }
 
+/// Whether an error is Task Scheduler refusing access to a task.
+fn access_denied(err: &anyhow::Error) -> bool {
+    const ACCESS_DENIED: HRESULT = HRESULT(0x8007_0005_u32 as i32);
+    err.chain().any(|e| {
+        e.downcast_ref::<windows::core::Error>()
+            .is_some_and(|e| e.code() == ACCESS_DENIED)
+    })
+}
+
 /// The current user as `DOMAIN\name`.
 fn current_user() -> Result<String> {
     Ok(format!(
@@ -482,6 +492,161 @@ impl Resource for ScheduledTask {
 
     fn needs_admin(&self) -> bool {
         self.want.as_ref().is_some_and(|w| w.highest)
+    }
+}
+
+/// A task vindu makes for a tweak: runs a program as SYSTEM each time
+/// Windows starts, to redo a change Windows undoes at startup. Kept in the
+/// `\vindu` folder. Compared by command, arguments, trigger and account.
+pub struct StartupTask {
+    pub name: &'static str,
+    pub description: &'static str,
+    pub command: String,
+    pub arguments: String,
+    /// `false` deletes the task.
+    pub enable: bool,
+    pub effects: Vec<crate::resource::Effect>,
+}
+
+impl StartupTask {
+    const FOLDER: &'static str = r"\vindu";
+
+    fn task(&self) -> ScheduledTask {
+        ScheduledTask {
+            name: self.name.to_string(),
+            path: TaskPath {
+                folder: Self::FOLDER.to_string(),
+                name: self.name.to_string(),
+            },
+            want: None,
+        }
+    }
+
+    /// Who may do what with the task: administrators and SYSTEM anything,
+    /// signed-in users read it, so `plan` can check it without admin.
+    const SECURITY: &'static str = "D:(A;;FA;;;BA)(A;;FA;;;SY)(A;;FRFX;;;AU)";
+
+    fn matches(&self, xml: &str) -> bool {
+        let actions = section(xml, "Actions").unwrap_or_default();
+        let triggers = section(xml, "Triggers").unwrap_or_default();
+        element(actions, "Command").as_deref() == Some(self.command.as_str())
+            && element(actions, "Arguments").unwrap_or_default() == self.arguments
+            && trigger_kinds(triggers) == ["BootTrigger"]
+            && element(xml, "UserId").as_deref() == Some("S-1-5-18")
+            && element(xml, "SecurityDescriptor").as_deref() == Some(Self::SECURITY)
+    }
+
+    fn xml(&self) -> String {
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Author>vindu</Author>
+    <Description>{}</Description>
+    <SecurityDescriptor>{}</SecurityDescriptor>
+  </RegistrationInfo>
+  <Triggers>
+    <BootTrigger>
+      <Enabled>true</Enabled>
+    </BootTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>S-1-5-18</UserId>
+      <RunLevel>HighestAvailable</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT5M</ExecutionTimeLimit>
+    <Priority>4</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>{}</Command>
+      <Arguments>{}</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+"#,
+            esc(self.description),
+            Self::SECURITY,
+            esc(&self.command),
+            esc(&self.arguments)
+        )
+    }
+}
+
+impl Resource for StartupTask {
+    fn label(&self) -> String {
+        format!(r"scheduled task {}\{}", Self::FOLDER, self.name)
+    }
+
+    fn check(&self, _ctx: &mut Context) -> Result<Status> {
+        let current = match self.task().current() {
+            Ok(current) => current,
+            // A SYSTEM task vindu registered before it was made readable:
+            // it exists, but only an administrator can read it.
+            Err(err) if access_denied(&err) => Some(String::new()),
+            Err(err) => return Err(err),
+        };
+        Ok(match (current, self.enable) {
+            (Some(xml), true) if self.matches(&xml) => Status::Ok,
+            (current, true) => Status::Change {
+                from: current.map(|xml| {
+                    if xml.is_empty() {
+                        "a task only administrators can read".into()
+                    } else {
+                        "a different task".into()
+                    }
+                }),
+                to: "runs at startup as SYSTEM".into(),
+            },
+            (Some(_), false) => Status::Remove {
+                what: "delete".into(),
+            },
+            (None, false) => Status::Ok,
+        })
+    }
+
+    fn apply(&self, ctx: &mut Context) -> Result<()> {
+        if !self.enable {
+            return self.task().apply(ctx);
+        }
+        let _com = Com::init()?;
+        let service = service()?;
+        // SAFETY: COM calls with live arguments.
+        unsafe {
+            let folder = match self.task().folder(&service)? {
+                Some(folder) => folder,
+                None => service
+                    .GetFolder(&BSTR::from("\\"))?
+                    .CreateFolder(&BSTR::from(Self::FOLDER), &VARIANT::default())
+                    .with_context(|| format!("could not create {}", Self::FOLDER))?,
+            };
+            folder
+                .RegisterTask(
+                    &BSTR::from(self.name),
+                    &BSTR::from(self.xml()),
+                    TASK_CREATE_OR_UPDATE.0,
+                    &VARIANT::default(),
+                    &VARIANT::default(),
+                    TASK_LOGON_SERVICE_ACCOUNT,
+                    &VARIANT::default(),
+                )
+                .context("could not register the task")?;
+        }
+        Ok(())
+    }
+
+    fn effects(&self) -> Vec<crate::resource::Effect> {
+        self.effects.clone()
+    }
+
+    fn needs_admin(&self) -> bool {
+        true
     }
 }
 

@@ -25,6 +25,7 @@ mod settings;
 mod state;
 mod tweaks;
 mod wsl;
+mod xbox_mode;
 
 use std::io::IsTerminal;
 use std::path::PathBuf;

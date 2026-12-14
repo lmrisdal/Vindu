@@ -220,6 +220,34 @@ pub enum MultiplaneOverlay {
     FullyDisabled,
 }
 
+/// `EnabledState` of a feature override: 1 disabled, 2 enabled.
+pub const DISABLED: u32 = 1;
+pub const ENABLED: u32 = 2;
+
+/// A feature flag override in the "user" group, as ViVeTool writes it for
+/// the next start, or `None` to remove the override. `id` is the ViVeTool
+/// ID; the registry key is named after an obfuscated form of it.
+pub fn feature_override(
+    out: &mut Resources,
+    id: u32,
+    state: Option<u32>,
+    effects: &[Effect],
+) -> Result<()> {
+    let key = format!(
+        r"HKLM\SYSTEM\CurrentControlSet\Control\FeatureManagement\Overrides\8\{}",
+        obfuscate(id)
+    );
+    match state {
+        Some(state) => dword(out, &key, "EnabledState", state, effects),
+        None => absent_key(out, &key, effects),
+    }
+}
+
+/// The registry name of feature `id`, as in ViVe's `ObfuscateFeatureId`.
+fn obfuscate(id: u32) -> u32 {
+    ((id ^ 0x7416_1A4E).swap_bytes() ^ 0x8FB2_3D4F).rotate_left(1) ^ 0x833E_A8FF
+}
+
 /// Turns every configured tweak into one resource named after it, e.g.
 /// `tweaks.classicContextMenu`.
 pub fn resources(tweaks: &Tweaks, out: &mut Resources) -> Result<()> {
@@ -329,15 +357,9 @@ fn tweak_resources(t: &Tweaks, out: &mut Resources) -> Result<()> {
         }
     }
     if let Some(on) = t.classic_start_menu {
-        // Feature 3036241548 in the "user" override group; 1 = disabled.
-        policy(
-            out,
-            !on,
-            &format!(r"{CONTROL}\FeatureManagement\Overrides\8\3036241548"),
-            "EnabledState",
-            1,
-            &restart,
-        )?;
+        // The Start menu redesign's feature flag, turned off.
+        let state = on.then_some(DISABLED);
+        feature_override(out, 47205210, state, &restart)?;
     }
     if let Some(on) = t.show_start_recommended_section {
         for (key, name) in [
@@ -912,6 +934,12 @@ impl Resource for PageVisibility {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn obfuscates_feature_ids_like_vive() {
+        // Known pair: the Start menu redesign flag and its registry key.
+        assert_eq!(obfuscate(47205210), 3036241548);
+    }
     use crate::config::Config;
 
     #[test]

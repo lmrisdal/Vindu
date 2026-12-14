@@ -355,6 +355,12 @@ settings:
     captureAudio: true # default: true
     captureMicrophone: false # default: false
     captureMouseCursor: true # default: true
+    xboxMode: off # off, pc or handheld; HKLM, needs admin and a restart; default: off
+    xboxModeHomeApp: xbox # none, xbox, or another home app by name or ID; needs xboxMode: handheld; default: xbox, or none with xboxMode: off
+    startInXboxMode: false # needs xboxMode: handheld; default: false
+    showXboxModeInTaskView: true # false with xboxMode: off; default: true
+    confirmEnterXboxMode: true # the confirmation when entering; default: true
+    confirmExitXboxMode: true # the confirmation when leaving; default: true
   region:
     firstDayOfWeek: monday # monday ... sunday; default: from your region format
     shortDate: yyyy-MM-dd # d, M, y; MM is month, mm is minutes; default: from your region format

@@ -67,6 +67,7 @@ cd docs && npm run dev         # docs site at localhost:4321/vindu (needs Node 2
 | `src/resource.rs` | `Resource` trait (`label`, `check`, `apply`, `effects`), `Status`, `Effect`, shared `Context` |
 | `src/tweaks.rs` | `tweaks` section: its config struct and `resources`, wrapped per option like settings |
 | `src/features.rs` | Windows optional features (Hyper-V, Sandbox) for `tweaks`: state read from the registry, changed through the DISM API (`dismapi.dll`) |
+| `src/xbox_mode.rs` | `settings.gaming.xboxMode`: the PC or handheld version of Xbox mode (feature flag overrides; for handheld also `DeviceForm` and a startup task as SYSTEM that redoes it at each start) |
 | `src/services.rs` | `services` section: service startup type through the service control manager |
 | `src/scheduled_tasks.rs` | `scheduledTasks` section: tasks in Task Scheduler (COM `ITaskService`), compared by reading back the task's XML; also used by `vindu setup` |
 | `src/files.rs` | `files` section: named files written to a `target` from a `source` file or inline `text`, compared byte for byte |

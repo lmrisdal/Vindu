@@ -1093,6 +1093,20 @@
             "null"
           ]
         },
+        "confirmEnterXboxMode": {
+          "description": "Xbox mode: the confirmation when entering Xbox mode. `false` skips\nit, as if it had been answered with \"remember\" ticked.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "confirmExitXboxMode": {
+          "description": "Xbox mode: the confirmation when leaving Xbox mode. `false` skips it,\nas if it had been answered with \"remember\" ticked.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "enableGameMode": {
           "description": "\"Game Mode\": prioritize the game that is running.",
           "type": [
@@ -1119,6 +1133,42 @@
           "type": [
             "boolean",
             "null"
+          ]
+        },
+        "showXboxModeInTaskView": {
+          "description": "Xbox mode: \"Show XBOX mode in Task View\". Counts as `false` with\n`xboxMode: off`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "startInXboxMode": {
+          "description": "Xbox mode: start in Xbox mode when you sign in, instead of the\ndesktop. Needs a home app and `xboxMode: handheld`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "xboxMode": {
+          "description": "Which Xbox mode Windows offers, with its feature flags. Machine-wide:\nneeds admin. Takes effect after a restart.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/XboxMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "xboxModeHomeApp": {
+          "description": "Xbox mode: \"Choose home app\", the app Xbox mode opens, by its name in\nthat list or its ID (AUMID). `xbox` is the Xbox app; `none` is no\nhome app. Only has an effect with `xboxMode: handheld`. Default: the\nXbox app, or `none` with `xboxMode: off`.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "examples": [
+            "xbox",
+            "none"
           ]
         }
       },
@@ -4832,6 +4882,25 @@
         }
       },
       "additionalProperties": false
+    },
+    "XboxMode": {
+      "oneOf": [
+        {
+          "description": "Xbox mode turned off with its feature flags, even where Windows has\nrolled it out.",
+          "type": "string",
+          "const": "off"
+        },
+        {
+          "description": "The version for PCs, which always opens the Xbox app.",
+          "type": "string",
+          "const": "pc"
+        },
+        {
+          "description": "The version for handhelds, with \"Choose home app\" and starting in\nXbox mode. The PC is marked as a handheld, by a task that runs as\nSYSTEM at every start; `off` and `pc` remove the mark.",
+          "type": "string",
+          "const": "handheld"
+        }
+      ]
     }
   }
 }
